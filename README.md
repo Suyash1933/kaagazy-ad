@@ -1,0 +1,160 @@
+**🏥 Kaagazy EMR**
+
+Modern, fast, doctor-first Electronic Medical Records
+
+Kaagazy is a mobile-first, cloud-native EMR designed for Indian OPD clinics.
+The product is built to enable a 90-second clinical workflow from patient lookup to prescription, while remaining compliant, auditable, and extensible.
+
+This repository contains the Phase-1 MVP (OPD Essentials) implementation covering authentication, onboarding, and core clinic workflows.
+
+**✨ Product Vision**
+
+Kaagazy is built around three core principles:
+
+1. Speed over complexity
+
+Doctors should not fight software. Every workflow is optimized for minimum clicks, minimal typing, and instant access to patient history.
+
+2. Trust & compliance by design
+
+Healthcare data is sensitive. Kaagazy enforces:
+
+- Role-based access
+
+- Audit trails
+
+- Secure exports
+
+- Offline-safe syncing
+
+3. Scalable healthcare rails
+
+Phase-1 focuses on OPD clinics, but the architecture supports:
+
+- Multi-clinic setups
+
+- AI scribe workflows
+
+- Integrations with ABDM, labs, insurers, and pharmacies
+
+**🧭 Phase-1 MVP Scope (OPD Essentials)**
+
+The MVP follows the patient journey:
+
+Auth → Onboarding → Patient Master → Scheduling → Consultation → Billing
+
+**🧱 Architecture Overview**
+ Frontend :-
+
+- React + TypeScript
+
+- Tailwind CSS
+
+- AWS Amplify (Auth, API, DataStore)
+
+- Mobile & tablet-first layouts (Figma-driven)
+
+Backend :-
+
+- AWS AppSync (GraphQL API Gateway)
+
+- AWS Lambda (Python microservices)
+
+- Amazon Aurora Serverless (PostgreSQL)
+
+- Amazon S3 (documents, audio, exports)
+
+- Auth & Security
+
+- Amazon Cognito User Pools
+
+- Role-based access (Doctor, Receptionist, Admin)
+
+- OAuth (Google enabled, Apple planned)
+
+- Fine-grained AppSync authorization
+
+**🚀 Local Development Setup**
+1. Prerequisites
+
+Make sure you have:
+
+- Node.js ≥ 18
+
+- npm or yarn
+
+- AWS CLI configured
+
+- team's AWS account with Cognito access
+
+cmd -: 
+node -v
+aws configure
+
+2. Clone the repository
+git clone https://github.com/your-org/kaagazy-emr.git
+cd kaagazy-emr/kaagazy-frontend
+
+3. Install dependencies
+npm install
+
+4. Configure Amplify Auth
+
+Create src/amplifyConfig.ts:
+contact team for amplify credentials
+
+
+⚠️ Values must exactly match Cognito configuration
+(Google sign-in requires /oauth2/idpresponse redirect to be registered)
+
+5. Start the frontend
+npm start
+
+App runs on:
+👉 http://localhost:3000
+
+
+**🧪 Testing Philosophy**
+
+Before moving to the next sprint:
+
+- Happy path must work end-to-end
+
+- Auth, onboarding, and protected routes verified
+
+- No silent Cognito or AppSync failures
+
+- Clear error handling surfaced to UI
+
+**Enterprise rule:**
+
+No sprint progresses with broken authentication or partial flows
+
+**🛣️ Active Work**
+
+
+Sprint-1: Foundation & Authentication
+
+Sprint-2 Patient Master & Search
+
+Sprint-3 Scheduling & Queue
+
+**🤝 Contributing**
+
+We follow:
+
+- Small PRs
+
+- Sprint-scoped commits
+
+- No UI without backend contracts
+
+- No backend without validation
+
+- If you’re contributing, read the Phase-1 MVP Plan first.
+
+📜 License
+
+Private repository.
+All rights reserved © Kaagazy technologies pvt ltd.
+All rights reserved © SwasthiQ
