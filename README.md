@@ -44,6 +44,7 @@ The MVP follows the patient journey:
 Auth → Onboarding → Patient Master → Scheduling → Consultation → Billing
 
 **🧱 Architecture Overview**
+
  Frontend :-
 
 - React + TypeScript
