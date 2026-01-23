@@ -1,0 +1,32 @@
+type User {
+  userId: ID!
+  email: String!
+  role: String!
+}
+
+input SignUpInput {
+  email: String!
+  password: String!
+  role: String! # "Doctor", "Receptionist", "Admin"
+}
+
+input SignInInput {
+  email: String!
+  password: String!
+}
+
+type AuthPayload {
+  accessToken: String!
+  idToken: String!
+  refreshToken: String
+  user: User!
+}
+
+type Query {
+  _health: String!
+}
+
+type Mutation {
+  signUp(input: SignUpInput!): User!
+  signIn(input: SignInInput!): AuthPayload!
+}
