@@ -1,0 +1,17 @@
+# Testing
+pytest==8.0.0
+pytest-asyncio==0.23.5
+pytest-cov==4.1.0
+httpx==0.26.0
+faker==22.6.0
+
+# Code Quality
+black==24.1.1
+flake8==7.0.0
+pylint==3.0.3
+mypy==1.8.0
+isort==5.13.2
+
+# Development
+ipython==8.20.0
+ipdb==0.13.13
