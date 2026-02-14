@@ -653,3 +653,76 @@ class VisitResponse(BaseModel):
     finalized_by: Optional[UUID] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 11. VITALS (1:1 with Visit)
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class TemperatureUnit(str, Enum):
+    CELSIUS = "Celsius"
+    FAHRENHEIT = "Fahrenheit"
+
+
+class WeightUnit(str, Enum):
+    KG = "kg"
+    LBS = "lbs"
+
+
+class HeightUnit(str, Enum):
+    CM = "cm"
+    INCHES = "inches"
+
+
+class VitalsCreate(BaseModel):
+    visit_id: UUID
+    blood_pressure_systolic: Optional[int] = None
+    blood_pressure_diastolic: Optional[int] = None
+    heart_rate: Optional[int] = None
+    respiratory_rate: Optional[int] = None
+    temperature: Optional[Decimal] = None
+    temperature_unit: Optional[TemperatureUnit] = None
+    oxygen_saturation: Optional[int] = None
+    weight: Optional[Decimal] = None
+    weight_unit: Optional[WeightUnit] = None
+    height: Optional[Decimal] = None
+    height_unit: Optional[HeightUnit] = None
+    notes: Optional[str] = None
+
+
+class VitalsUpdate(BaseModel):
+    blood_pressure_systolic: Optional[int] = None
+    blood_pressure_diastolic: Optional[int] = None
+    heart_rate: Optional[int] = None
+    respiratory_rate: Optional[int] = None
+    temperature: Optional[Decimal] = None
+    temperature_unit: Optional[TemperatureUnit] = None
+    oxygen_saturation: Optional[int] = None
+    weight: Optional[Decimal] = None
+    weight_unit: Optional[WeightUnit] = None
+    height: Optional[Decimal] = None
+    height_unit: Optional[HeightUnit] = None
+    notes: Optional[str] = None
+
+
+class VitalsResponse(BaseModel):
+    vital_id: UUID
+    visit_id: UUID
+    blood_pressure_systolic: Optional[int] = None
+    blood_pressure_diastolic: Optional[int] = None
+    heart_rate: Optional[int] = None
+    respiratory_rate: Optional[int] = None
+    temperature: Optional[Decimal] = None
+    temperature_unit: Optional[TemperatureUnit] = None
+    oxygen_saturation: Optional[int] = None
+    weight: Optional[Decimal] = None
+    weight_unit: Optional[WeightUnit] = None
+    height: Optional[Decimal] = None
+    height_unit: Optional[HeightUnit] = None
+    bmi: Optional[Decimal] = None
+    recorded_at: datetime
+    recorded_by: Optional[UUID] = None
+    notes: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
