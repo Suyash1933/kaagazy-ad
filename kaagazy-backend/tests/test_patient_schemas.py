@@ -295,26 +295,36 @@ class TestEmergencyContactSchema:
     def test_valid_emergency_contact_minimal(self):
         ec = EmergencyContactCreate(
             name="Jane Doe",
+            relationship="Spouse",
             contact_number="+919876543210",
         )
-        assert ec.relationship is None
+        assert ec.contact_priority == 1
 
     def test_valid_emergency_contact_full(self):
         ec = EmergencyContactCreate(
+            contact_priority=2,
             name="Jane Doe",
             relationship="Spouse",
             contact_number="+919876543210",
+            alternate_number="+919876543211",
             email="jane@test.com",
         )
-        assert ec.relationship == "Spouse"
+        assert ec.contact_priority == 2
+        assert ec.alternate_number == "+919876543211"
 
     def test_missing_name(self):
         with pytest.raises(ValidationError):
-            EmergencyContactCreate(contact_number="+919876543210")
+            EmergencyContactCreate(
+                relationship="Spouse", contact_number="+919876543210"
+            )
 
     def test_missing_contact_number(self):
         with pytest.raises(ValidationError):
-            EmergencyContactCreate(name="Jane Doe")
+            EmergencyContactCreate(name="Jane Doe", relationship="Spouse")
+
+    def test_missing_relationship(self):
+        with pytest.raises(ValidationError):
+            EmergencyContactCreate(name="Jane Doe", contact_number="+919876543210")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

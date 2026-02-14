@@ -145,14 +145,20 @@ class EmergencyContact(Base):
         index=True,
     )
 
+    contact_priority = Column(Integer, default=1)
     name = Column(String(100), nullable=False)
-    relationship_ = Column("relationship", String(50), nullable=True)
+    relationship_ = Column("relationship", String(20), nullable=False)
     contact_number = Column(String(20), nullable=False)
+    alternate_number = Column(String(20), nullable=True)
     email = Column(String(100), nullable=True)
     address = Column(Text, nullable=True)
-    city = Column(String(100), nullable=True)
-    state = Column(String(100), nullable=True)
+    city = Column(String(50), nullable=True)
+    state = Column(String(50), nullable=True)
     pincode = Column(String(10), nullable=True)
+
+    created_at = Column(DateTime, default=datetime.now)
+    version = Column(Integer, default=1, nullable=False)
+    sync_status = Column(String(20), default="synced")
 
     patient = relationship("Patient", back_populates="emergency_contacts")
 

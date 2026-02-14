@@ -397,9 +397,21 @@ class TestPatientFullCreate:
             gender=Gender.FEMALE,
             contact_number="+919876543210",
             emergency_contacts=[
-                EmergencyContactCreate(name="Contact1", contact_number="+919876543211"),
-                EmergencyContactCreate(name="Contact2", contact_number="+919876543212"),
-                EmergencyContactCreate(name="Contact3", contact_number="+919876543213"),
+                EmergencyContactCreate(
+                    name="Contact1",
+                    relationship="Friend",
+                    contact_number="+919876543211",
+                ),
+                EmergencyContactCreate(
+                    name="Contact2",
+                    relationship="Sibling",
+                    contact_number="+919876543212",
+                ),
+                EmergencyContactCreate(
+                    name="Contact3",
+                    relationship="Spouse",
+                    contact_number="+919876543213",
+                ),
             ],
         )
         patient = patient_service.create_patient_full(
@@ -485,8 +497,12 @@ class TestPatientFullUpdate:
 
         update = PatientFullUpdate(
             emergency_contacts=[
-                EmergencyContactCreate(name="New1", contact_number="+919876543211"),
-                EmergencyContactCreate(name="New2", contact_number="+919876543212"),
+                EmergencyContactCreate(
+                    name="New1", relationship="Friend", contact_number="+919876543211"
+                ),
+                EmergencyContactCreate(
+                    name="New2", relationship="Sibling", contact_number="+919876543212"
+                ),
             ]
         )
         updated = patient_service.update_patient_full(
@@ -632,6 +648,7 @@ class TestEmergencyContactService:
         for i in range(3):
             data = EmergencyContactCreate(
                 name=f"Contact{i}",
+                relationship="Friend",
                 contact_number=f"+91999999999{i}",
             )
             emergency_contact_service.create(
@@ -644,7 +661,9 @@ class TestEmergencyContactService:
         assert len(contacts) == 3
 
     def test_delete_emergency_contact(self, db_session, created_patient):
-        data = EmergencyContactCreate(name="ToDelete", contact_number="+919999999999")
+        data = EmergencyContactCreate(
+            name="ToDelete", relationship="Friend", contact_number="+919999999999"
+        )
         ec = emergency_contact_service.create(
             db=db_session, patient_id=created_patient.patient_id, data=data
         )
@@ -829,7 +848,9 @@ class TestEdgeCases:
         ec = emergency_contact_service.create(
             db=db_session,
             patient_id=p1.patient_id,
-            data=EmergencyContactCreate(name="Test", contact_number="+919999999999"),
+            data=EmergencyContactCreate(
+                name="Test", relationship="Friend", contact_number="+919999999999"
+            ),
         )
 
         # Try to get p1's emergency contact using p2's id
@@ -975,7 +996,9 @@ class TestDatabasePersistence:
         self, db_session, created_patient
     ):
         """Verify emergency contact deletion removes from database."""
-        data = EmergencyContactCreate(name="ToDelete", contact_number="+919876543210")
+        data = EmergencyContactCreate(
+            name="ToDelete", relationship="Friend", contact_number="+919876543210"
+        )
         ec = emergency_contact_service.create(
             db=db_session, patient_id=created_patient.patient_id, data=data
         )
@@ -1283,8 +1306,16 @@ class TestPatchPatient:
         assert len(created_full_patient.emergency_contacts) == 1
         patch = PatientPatchUpdate(
             emergency_contacts=[
-                EmergencyContactCreate(name="New EC 1", contact_number="+919876543211"),
-                EmergencyContactCreate(name="New EC 2", contact_number="+919876543212"),
+                EmergencyContactCreate(
+                    name="New EC 1",
+                    relationship="Friend",
+                    contact_number="+919876543211",
+                ),
+                EmergencyContactCreate(
+                    name="New EC 2",
+                    relationship="Sibling",
+                    contact_number="+919876543212",
+                ),
             ]
         )
         result = patient_service.update_patient_by_tables(

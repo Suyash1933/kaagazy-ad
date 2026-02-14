@@ -205,38 +205,47 @@ class PatientAddressResponse(BaseModel):
 
 
 class EmergencyContactCreate(BaseModel):
+    contact_priority: Optional[int] = 1
     name: str = Field(..., max_length=100)
-    relationship: Optional[str] = Field(None, max_length=50)
+    relationship: str = Field(..., max_length=20)
     contact_number: PhoneNumber = Field(..., max_length=20)
+    alternate_number: Optional[PhoneNumber] = Field(None, max_length=20)
     email: Optional[EmailStr] = Field(None, max_length=100)
     address: Optional[str] = None
-    city: Optional[str] = Field(None, max_length=100)
-    state: Optional[str] = Field(None, max_length=100)
+    city: Optional[str] = Field(None, max_length=50)
+    state: Optional[str] = Field(None, max_length=50)
     pincode: Optional[str] = Field(None, max_length=10)
 
 
 class EmergencyContactUpdate(BaseModel):
+    contact_priority: Optional[int] = None
     name: Optional[str] = Field(None, max_length=100)
-    relationship: Optional[str] = Field(None, max_length=50)
+    relationship: Optional[str] = Field(None, max_length=20)
     contact_number: Optional[PhoneNumber] = Field(None, max_length=20)
+    alternate_number: Optional[PhoneNumber] = Field(None, max_length=20)
     email: Optional[EmailStr] = Field(None, max_length=100)
     address: Optional[str] = None
-    city: Optional[str] = Field(None, max_length=100)
-    state: Optional[str] = Field(None, max_length=100)
+    city: Optional[str] = Field(None, max_length=50)
+    state: Optional[str] = Field(None, max_length=50)
     pincode: Optional[str] = Field(None, max_length=10)
 
 
 class EmergencyContactResponse(BaseModel):
     emergency_contact_id: UUID
     patient_id: UUID
+    contact_priority: int = 1
     name: str
-    relationship: Optional[str] = Field(None, validation_alias="relationship_")
+    relationship: str = Field(..., validation_alias="relationship_")
     contact_number: str
+    alternate_number: Optional[str] = None
     email: Optional[str] = None
     address: Optional[str] = None
     city: Optional[str] = None
     state: Optional[str] = None
     pincode: Optional[str] = None
+    created_at: datetime
+    version: int = 1
+    sync_status: Optional[str] = "synced"
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
