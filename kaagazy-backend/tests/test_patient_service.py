@@ -587,12 +587,22 @@ class TestPatientAddressService:
         assert address.city == "Mumbai"
 
     def test_upsert_updates_existing_address(self, db_session, created_patient):
-        data1 = PatientAddressCreate(address="Old Address")
+        data1 = PatientAddressCreate(
+            address="Old Address",
+            city="Mumbai",
+            state="Maharashtra",
+            pincode="400001",
+        )
         patient_address_service.upsert(
             db=db_session, patient_id=created_patient.patient_id, data=data1
         )
 
-        data2 = PatientAddressCreate(address="New Address", city="Delhi")
+        data2 = PatientAddressCreate(
+            address="New Address",
+            city="Delhi",
+            state="Delhi",
+            pincode="110001",
+        )
         address = patient_address_service.upsert(
             db=db_session, patient_id=created_patient.patient_id, data=data2
         )
@@ -1139,6 +1149,8 @@ class TestDatabasePersistence:
             address=PatientAddressCreate(
                 address="New Address",
                 city="Delhi",
+                state="Delhi",
+                pincode="110001",
             ),
         )
         patient_service.update_patient_full(db=db_session, patient_id=pid, data=update)

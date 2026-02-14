@@ -114,10 +114,17 @@ class PatientAddress(Base):
         unique=True,
     )
 
+    address_type = Column(String(20), default="residential")
     address = Column(Text, nullable=False)
-    city = Column(String(100), nullable=True)
-    state = Column(String(100), nullable=True)
-    pincode = Column(String(10), nullable=True)
+    city = Column(String(50), nullable=False)
+    state = Column(String(50), nullable=False)
+    pincode = Column(String(10), nullable=False)
+    is_primary = Column(Boolean, default=True)
+
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    version = Column(Integer, default=1, nullable=False)
+    sync_status = Column(String(20), default="synced")
 
     patient = relationship("Patient", back_populates="address")
 

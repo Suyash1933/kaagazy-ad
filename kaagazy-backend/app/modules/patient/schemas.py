@@ -163,26 +163,38 @@ class PatientContactResponse(BaseModel):
 
 
 class PatientAddressCreate(BaseModel):
+    address_type: Optional[str] = Field("residential", max_length=20)
     address: str
-    city: Optional[str] = Field(None, max_length=100)
-    state: Optional[str] = Field(None, max_length=100)
-    pincode: Optional[str] = Field(None, max_length=10)
+    city: str = Field(..., max_length=50)
+    state: str = Field(..., max_length=50)
+    pincode: str = Field(..., max_length=10)
+    is_primary: Optional[bool] = True
+    sync_status: Optional[str] = Field(None, max_length=20)
 
 
 class PatientAddressUpdate(BaseModel):
+    address_type: Optional[str] = Field(None, max_length=20)
     address: Optional[str] = None
-    city: Optional[str] = Field(None, max_length=100)
-    state: Optional[str] = Field(None, max_length=100)
+    city: Optional[str] = Field(None, max_length=50)
+    state: Optional[str] = Field(None, max_length=50)
     pincode: Optional[str] = Field(None, max_length=10)
+    is_primary: Optional[bool] = None
+    sync_status: Optional[str] = Field(None, max_length=20)
 
 
 class PatientAddressResponse(BaseModel):
     address_id: UUID
     patient_id: UUID
+    address_type: Optional[str] = "residential"
     address: str
-    city: Optional[str] = None
-    state: Optional[str] = None
-    pincode: Optional[str] = None
+    city: str
+    state: str
+    pincode: str
+    is_primary: bool = True
+    created_at: datetime
+    updated_at: datetime
+    version: int = 1
+    sync_status: Optional[str] = "synced"
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -256,21 +256,34 @@ class TestPatientContactSchema:
 
 class TestPatientAddressSchema:
     def test_valid_address_minimal(self):
-        address = PatientAddressCreate(address="123 Main St")
-        assert address.city is None
-
-    def test_valid_address_full(self):
         address = PatientAddressCreate(
             address="123 Main St",
             city="Mumbai",
             state="Maharashtra",
             pincode="400001",
         )
-        assert address.city == "Mumbai"
+        assert address.address_type == "residential"
+        assert address.is_primary is True
+
+    def test_valid_address_full(self):
+        address = PatientAddressCreate(
+            address_type="office",
+            address="123 Main St",
+            city="Mumbai",
+            state="Maharashtra",
+            pincode="400001",
+            is_primary=False,
+        )
+        assert address.address_type == "office"
+        assert address.is_primary is False
+
+    def test_missing_required_fields(self):
+        with pytest.raises(ValidationError):
+            PatientAddressCreate(address="123 Main St")
 
     def test_missing_address_field(self):
         with pytest.raises(ValidationError):
-            PatientAddressCreate(city="Mumbai")
+            PatientAddressCreate(city="Mumbai", state="Maharashtra", pincode="400001")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
