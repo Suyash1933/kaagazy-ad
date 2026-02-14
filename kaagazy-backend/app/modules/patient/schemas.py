@@ -125,6 +125,8 @@ class PatientContactCreate(BaseModel):
     email: Optional[EmailStr] = Field(None, max_length=100)
     aadhar_number: AadharNumber
     abha_id: Optional[str] = Field(None, max_length=50)
+    local_updated_at: Optional[datetime] = None
+    sync_status: Optional[str] = Field(None, max_length=20)
 
 
 class PatientContactUpdate(BaseModel):
@@ -133,6 +135,8 @@ class PatientContactUpdate(BaseModel):
     email: Optional[EmailStr] = Field(None, max_length=100)
     aadhar_number: Optional[AadharNumber] = None
     abha_id: Optional[str] = Field(None, max_length=50)
+    local_updated_at: Optional[datetime] = None
+    sync_status: Optional[str] = Field(None, max_length=20)
 
 
 class PatientContactResponse(BaseModel):
@@ -143,6 +147,12 @@ class PatientContactResponse(BaseModel):
     email: Optional[str] = None
     aadhar_number: str
     abha_id: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+    version: int = 1
+    server_updated_at: Optional[datetime] = None
+    local_updated_at: Optional[datetime] = None
+    sync_status: Optional[str] = "synced"
 
     model_config = ConfigDict(from_attributes=True)
 

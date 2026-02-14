@@ -90,6 +90,13 @@ class PatientContact(Base):
     aadhar_number = Column(String(12), nullable=False, unique=True)
     abha_id = Column(String(50), nullable=True)
 
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    version = Column(Integer, default=1, nullable=False)
+    server_updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    local_updated_at = Column(DateTime, nullable=True)
+    sync_status = Column(String(20), default="synced")
+
     patient = relationship("Patient", back_populates="contact")
 
 
