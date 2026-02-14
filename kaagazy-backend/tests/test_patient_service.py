@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.modules.patient.models import (
+    Allergy,
     EmergencyContact,
     Insurance,
     MedicalProfile,
@@ -17,6 +18,9 @@ from app.modules.patient.models import (
     PatientPreferences,
 )
 from app.modules.patient.schemas import (
+    AllergyCreate,
+    AllergySeverity,
+    AllergyUpdate,
     EmergencyContactCreate,
     EmergencyContactUpdate,
     Gender,
@@ -44,6 +48,7 @@ from app.modules.patient.services import (
     patient_contact_service,
     patient_address_service,
     emergency_contact_service,
+    allergy_service,
     insurance_service,
     medical_profile_service,
     patient_preferences_service,
@@ -101,6 +106,13 @@ def patient_full_create_data():
                 name="Bob Smith",
                 relationship="Father",
                 contact_number="+919988776655",
+            )
+        ],
+        allergies=[
+            AllergyCreate(
+                allergen="Peanuts",
+                severity=AllergySeverity.SEVERE,
+                reaction="Anaphylaxis",
             )
         ],
         insurance=InsuranceCreate(
@@ -360,6 +372,8 @@ class TestPatientFullCreate:
         assert patient.address is not None
         assert patient.address.city == "Bangalore"
         assert len(patient.emergency_contacts) == 1
+        assert len(patient.allergies) == 1
+        assert patient.allergies[0].allergen == "Peanuts"
         assert patient.insurance is not None
         assert patient.insurance.provider == "ICICI Lombard"
         assert patient.medical_profile is not None
@@ -381,6 +395,7 @@ class TestPatientFullCreate:
         assert patient.contact is None
         assert patient.address is None
         assert patient.emergency_contacts == []
+        assert patient.allergies == []
         # Insurance requires provider/policy_number, so not auto-created
         assert patient.insurance is None
         # These tables have all-optional fields, so always initialized
@@ -678,6 +693,102 @@ class TestEmergencyContactService:
             db=db_session, patient_id=created_patient.patient_id
         )
         assert len(contacts) == 0
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 5b. ALLERGY SERVICE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+class TestAllergyService:
+    def test_create_allergy(self, db_session, created_patient):
+        data = AllergyCreate(
+            allergen="Penicillin",
+            severity=AllergySeverity.MODERATE,
+            reaction="Rash",
+        )
+        allergy = allergy_service.create(
+            db=db_session, patient_id=created_patient.patient_id, data=data
+        )
+        assert allergy.allergen == "Penicillin"
+        assert allergy.severity == AllergySeverity.MODERATE
+        assert allergy.reaction == "Rash"
+
+    def test_list_allergies(self, db_session, created_patient):
+        for allergen in ["Peanuts", "Dust", "Latex"]:
+            data = AllergyCreate(
+                allergen=allergen,
+                severity=AllergySeverity.MILD,
+            )
+            allergy_service.create(
+                db=db_session, patient_id=created_patient.patient_id, data=data
+            )
+
+        allergies = allergy_service.list(
+            db=db_session, patient_id=created_patient.patient_id
+        )
+        assert len(allergies) == 3
+
+    def test_get_allergy(self, db_session, created_patient):
+        data = AllergyCreate(
+            allergen="Shellfish",
+            severity=AllergySeverity.SEVERE,
+        )
+        created = allergy_service.create(
+            db=db_session, patient_id=created_patient.patient_id, data=data
+        )
+        fetched = allergy_service.get(
+            db=db_session,
+            patient_id=created_patient.patient_id,
+            allergy_id=created.allergy_id,
+        )
+        assert fetched.allergen == "Shellfish"
+
+    def test_update_allergy(self, db_session, created_patient):
+        data = AllergyCreate(
+            allergen="Pollen",
+            severity=AllergySeverity.MILD,
+        )
+        created = allergy_service.create(
+            db=db_session, patient_id=created_patient.patient_id, data=data
+        )
+        update = AllergyUpdate(severity=AllergySeverity.MODERATE, notes="Seasonal")
+        updated = allergy_service.update(
+            db=db_session,
+            patient_id=created_patient.patient_id,
+            allergy_id=created.allergy_id,
+            data=update,
+        )
+        assert updated.severity == AllergySeverity.MODERATE
+        assert updated.notes == "Seasonal"
+        assert updated.allergen == "Pollen"  # unchanged
+
+    def test_delete_allergy(self, db_session, created_patient):
+        data = AllergyCreate(
+            allergen="ToDelete",
+            severity=AllergySeverity.MILD,
+        )
+        created = allergy_service.create(
+            db=db_session, patient_id=created_patient.patient_id, data=data
+        )
+        allergy_service.delete(
+            db=db_session,
+            patient_id=created_patient.patient_id,
+            allergy_id=created.allergy_id,
+        )
+        allergies = allergy_service.list(
+            db=db_session, patient_id=created_patient.patient_id
+        )
+        assert len(allergies) == 0
+
+    def test_get_allergy_not_found(self, db_session, created_patient):
+        with pytest.raises(HTTPException) as exc:
+            allergy_service.get(
+                db=db_session,
+                patient_id=created_patient.patient_id,
+                allergy_id=uuid4(),
+            )
+        assert exc.value.status_code == 404
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1014,6 +1125,44 @@ class TestDatabasePersistence:
         db_ec = db_session.get(EmergencyContact, ec_id)
         assert db_ec is None
 
+    def test_allergy_create_persists_to_db(self, db_session, created_patient):
+        """Verify allergy creation persists to database."""
+        data = AllergyCreate(
+            allergen="Penicillin",
+            severity=AllergySeverity.SEVERE,
+            reaction="Anaphylaxis",
+        )
+        allergy = allergy_service.create(
+            db=db_session, patient_id=created_patient.patient_id, data=data
+        )
+
+        # Query DB directly
+        db_allergy = db_session.get(Allergy, allergy.allergy_id)
+        assert db_allergy is not None
+        assert db_allergy.allergen == "Penicillin"
+        assert db_allergy.severity == AllergySeverity.SEVERE
+        assert db_allergy.reaction == "Anaphylaxis"
+
+    def test_allergy_delete_removes_from_db(self, db_session, created_patient):
+        """Verify allergy deletion removes from database."""
+        data = AllergyCreate(
+            allergen="ToDelete",
+            severity=AllergySeverity.MILD,
+        )
+        allergy = allergy_service.create(
+            db=db_session, patient_id=created_patient.patient_id, data=data
+        )
+        allergy_id = allergy.allergy_id
+
+        allergy_service.delete(
+            db=db_session,
+            patient_id=created_patient.patient_id,
+            allergy_id=allergy_id,
+        )
+
+        db_allergy = db_session.get(Allergy, allergy_id)
+        assert db_allergy is None
+
     def test_insurance_upsert_persists_to_db(self, db_session, created_patient):
         """Verify insurance creation/update persists to database."""
         data = InsuranceCreate(
@@ -1125,6 +1274,14 @@ class TestDatabasePersistence:
             .all()
         )
         assert len(db_ecs) == 1
+
+        db_allergies = (
+            db_session.query(Allergy)
+            .filter(Allergy.patient_id == pid)
+            .all()
+        )
+        assert len(db_allergies) == 1
+        assert db_allergies[0].allergen == "Peanuts"
 
         db_insurance = (
             db_session.query(Insurance).filter(Insurance.patient_id == pid).first()

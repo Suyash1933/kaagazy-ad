@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import JSON, UUID as PG_UUID
 from sqlalchemy.orm import relationship
 
 from app.core.db import Base
-from app.modules.patient.schemas import Gender
+from app.modules.patient.schemas import AllergySeverity, Gender
 
 
 # ── 1. Patient (core) ──────────────────────────────────────────────────────────
@@ -60,6 +60,7 @@ class Patient(Base):
     contact = relationship("PatientContact", back_populates="patient", uselist=False)
     address = relationship("PatientAddress", back_populates="patient", uselist=False)
     emergency_contacts = relationship("EmergencyContact", back_populates="patient")
+    allergies = relationship("Allergy", back_populates="patient")
     insurance = relationship("Insurance", back_populates="patient", uselist=False)
     medical_profile = relationship(
         "MedicalProfile", back_populates="patient", uselist=False
@@ -163,7 +164,35 @@ class EmergencyContact(Base):
     patient = relationship("Patient", back_populates="emergency_contacts")
 
 
-# ── 5. Insurance (1:1) ─────────────────────────────────────────────────────────
+# ── 5. Allergy (1:many) ───────────────────────────────────────────────────────
+
+
+class Allergy(Base):
+    __tablename__ = "allergies"
+
+    allergy_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    patient_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    allergen = Column(String(100), nullable=False)
+    reaction = Column(String(255), nullable=True)
+    severity = Column(
+        SQLEnum(AllergySeverity, name="allergy_severity_enum"), nullable=False
+    )
+    verified_date = Column(Date, nullable=True)
+    notes = Column(Text, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.now)
+    created_by = Column(PG_UUID(as_uuid=True), nullable=True)
+
+    patient = relationship("Patient", back_populates="allergies")
+
+
+# ── 6. Insurance (1:1) ─────────────────────────────────────────────────────────
 
 
 class Insurance(Base):

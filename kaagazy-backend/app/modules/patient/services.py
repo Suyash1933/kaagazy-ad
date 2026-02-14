@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 logger = logging.getLogger(__name__)
 
 from app.modules.patient.models import (
+    Allergy,
     EmergencyContact,
     Insurance,
     MedicalProfile,
@@ -19,6 +20,8 @@ from app.modules.patient.models import (
     PatientPreferences,
 )
 from app.modules.patient.schemas import (
+    AllergyCreate,
+    AllergyUpdate,
     EmergencyContactCreate,
     EmergencyContactUpdate,
     InsuranceCreate,
@@ -112,6 +115,7 @@ class PatientService:
                     "contact",
                     "address",
                     "emergency_contacts",
+                    "allergies",
                     "insurance",
                     "medical_profile",
                     "preferences",
@@ -132,6 +136,9 @@ class PatientService:
             if data.emergency_contacts is not None:
                 for ec in data.emergency_contacts:
                     emergency_contact_service.create(db, pid, ec)
+            if data.allergies is not None:
+                for allergy in data.allergies:
+                    allergy_service.create(db, pid, allergy)
 
             # Insurance has required fields (provider, policy_number) —
             # only create when explicitly provided
@@ -198,6 +205,7 @@ class PatientService:
                 joinedload(Patient.contact),
                 joinedload(Patient.address),
                 joinedload(Patient.emergency_contacts),
+                joinedload(Patient.allergies),
                 joinedload(Patient.insurance),
                 joinedload(Patient.medical_profile),
                 joinedload(Patient.preferences),
@@ -222,6 +230,7 @@ class PatientService:
                 "contact",
                 "address",
                 "emergency_contacts",
+                "allergies",
                 "insurance",
                 "medical_profile",
                 "preferences",
@@ -245,6 +254,10 @@ class PatientService:
             ).delete()
             for ec in data.emergency_contacts:
                 emergency_contact_service.create(db, pid, ec)
+        if data.allergies is not None:
+            db.query(Allergy).filter(Allergy.patient_id == pid).delete()
+            for allergy in data.allergies:
+                allergy_service.create(db, pid, allergy)
         if data.insurance is not None:
             insurance_service.upsert(db, pid, data.insurance)
         if data.medical_profile is not None:
@@ -316,6 +329,13 @@ class PatientService:
                 for ec in data.emergency_contacts:
                     emergency_contact_service.create(db, pid, ec)
                 updated_tables.append("emergency_contacts")
+
+            # Replace all allergies
+            if data.allergies is not None:
+                db.query(Allergy).filter(Allergy.patient_id == pid).delete()
+                for allergy in data.allergies:
+                    allergy_service.create(db, pid, allergy)
+                updated_tables.append("allergies")
 
             # Update or create patient_media
             if data.patient_media is not None:
@@ -515,7 +535,64 @@ class EmergencyContactService:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 5. Insurance (1:1)
+# 5. Allergy (1:many)
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class AllergyService:
+    def create(
+        self, db: Session, patient_id: UUID, data: AllergyCreate
+    ) -> Allergy:
+        _get_patient_or_404(db, patient_id)
+        record = Allergy(**data.model_dump(), patient_id=patient_id)
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+        return record
+
+    def list(self, db: Session, patient_id: UUID) -> list[Allergy]:
+        _get_patient_or_404(db, patient_id)
+        return (
+            db.query(Allergy)
+            .filter(Allergy.patient_id == patient_id)
+            .all()
+        )
+
+    def get(self, db: Session, patient_id: UUID, allergy_id: UUID) -> Allergy:
+        _get_patient_or_404(db, patient_id)
+        record = (
+            db.query(Allergy)
+            .filter(
+                Allergy.allergy_id == allergy_id,
+                Allergy.patient_id == patient_id,
+            )
+            .first()
+        )
+        if not record:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Allergy not found",
+            )
+        return record
+
+    def update(
+        self, db: Session, patient_id: UUID, allergy_id: UUID, data: AllergyUpdate
+    ) -> Allergy:
+        record = self.get(db, patient_id, allergy_id)
+        for field, value in data.model_dump(exclude_unset=True).items():
+            setattr(record, field, value)
+        db.commit()
+        db.refresh(record)
+        return record
+
+    def delete(self, db: Session, patient_id: UUID, allergy_id: UUID) -> None:
+        record = self.get(db, patient_id, allergy_id)
+        db.delete(record)
+        db.commit()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 6. Insurance (1:1)
 # ══════════════════════════════════════════════════════════════════════════════
 
 
@@ -731,6 +808,7 @@ patient_service = PatientService()
 patient_contact_service = PatientContactService()
 patient_address_service = PatientAddressService()
 emergency_contact_service = EmergencyContactService()
+allergy_service = AllergyService()
 insurance_service = InsuranceService()
 medical_profile_service = MedicalProfileService()
 patient_preferences_service = PatientPreferencesService()

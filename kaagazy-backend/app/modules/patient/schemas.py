@@ -51,6 +51,12 @@ class Gender(str, Enum):
     OTHER = "Other"
 
 
+class AllergySeverity(str, Enum):
+    MILD = "Mild"
+    MODERATE = "Moderate"
+    SEVERE = "Severe"
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # 1. PATIENT (core)
 # ══════════════════════════════════════════════════════════════════════════════
@@ -252,7 +258,42 @@ class EmergencyContactResponse(BaseModel):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 5. INSURANCE (1:1)
+# 5. ALLERGY (1:many)
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class AllergyCreate(BaseModel):
+    allergen: str = Field(..., max_length=100)
+    severity: AllergySeverity
+    reaction: Optional[str] = Field(None, max_length=255)
+    verified_date: Optional[date] = None
+    notes: Optional[str] = None
+
+
+class AllergyUpdate(BaseModel):
+    allergen: Optional[str] = Field(None, max_length=100)
+    severity: Optional[AllergySeverity] = None
+    reaction: Optional[str] = Field(None, max_length=255)
+    verified_date: Optional[date] = None
+    notes: Optional[str] = None
+
+
+class AllergyResponse(BaseModel):
+    allergy_id: UUID
+    patient_id: UUID
+    allergen: str
+    severity: AllergySeverity
+    reaction: Optional[str] = None
+    verified_date: Optional[date] = None
+    notes: Optional[str] = None
+    created_at: datetime
+    created_by: Optional[UUID] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 6. INSURANCE (1:1)
 # ══════════════════════════════════════════════════════════════════════════════
 
 
@@ -420,6 +461,7 @@ class PatientFullCreate(BaseModel):
     contact: Optional[PatientContactCreate] = None
     address: Optional[PatientAddressCreate] = None
     emergency_contacts: Optional[list[EmergencyContactCreate]] = None
+    allergies: Optional[list[AllergyCreate]] = None
     insurance: Optional[InsuranceCreate] = None
     medical_profile: Optional[MedicalProfileCreate] = None
     preferences: Optional[PatientPreferencesCreate] = None
@@ -457,6 +499,7 @@ class PatientFullUpdate(BaseModel):
     contact: Optional[PatientContactCreate] = None
     address: Optional[PatientAddressCreate] = None
     emergency_contacts: Optional[list[EmergencyContactCreate]] = None
+    allergies: Optional[list[AllergyCreate]] = None
     insurance: Optional[InsuranceCreate] = None
     medical_profile: Optional[MedicalProfileCreate] = None
     preferences: Optional[PatientPreferencesCreate] = None
@@ -507,6 +550,7 @@ class PatientPatchUpdate(BaseModel):
     medical_profiles: Optional[MedicalProfileUpdate] = None
     patient_preferences: Optional[PatientPreferencesUpdate] = None
     emergency_contacts: Optional[list[EmergencyContactCreate]] = None
+    allergies: Optional[list[AllergyCreate]] = None
     patient_media: Optional[PatientMediaUpdate] = None
 
 
@@ -540,6 +584,7 @@ class PatientFullResponse(BaseModel):
     contact: Optional[PatientContactResponse] = None
     address: Optional[PatientAddressResponse] = None
     emergency_contacts: list[EmergencyContactResponse] = []
+    allergies: list[AllergyResponse] = []
     insurance: Optional[InsuranceResponse] = None
     medical_profile: Optional[MedicalProfileResponse] = None
     preferences: Optional[PatientPreferencesResponse] = None

@@ -8,6 +8,8 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.patient.schemas import (
+    AllergyCreate,
+    AllergySeverity,
     EmergencyContactCreate,
     Gender,
     InsuranceCreate,
@@ -417,6 +419,59 @@ class TestPatientMediaSchema:
     def test_s3_key_max_length(self):
         with pytest.raises(ValidationError):
             PatientMediaCreate(photo_s3_key="A" * 256)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ALLERGY SCHEMA
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+class TestAllergySchema:
+    def test_valid_allergy_minimal(self):
+        allergy = AllergyCreate(
+            allergen="Peanuts",
+            severity=AllergySeverity.SEVERE,
+        )
+        assert allergy.allergen == "Peanuts"
+        assert allergy.severity == AllergySeverity.SEVERE
+        assert allergy.reaction is None
+        assert allergy.verified_date is None
+        assert allergy.notes is None
+
+    def test_valid_allergy_full(self):
+        allergy = AllergyCreate(
+            allergen="Penicillin",
+            severity=AllergySeverity.MODERATE,
+            reaction="Rash and swelling",
+            verified_date=date(2025, 6, 15),
+            notes="Confirmed by allergist",
+        )
+        assert allergy.reaction == "Rash and swelling"
+        assert allergy.verified_date == date(2025, 6, 15)
+        assert allergy.notes == "Confirmed by allergist"
+
+    def test_missing_allergen(self):
+        with pytest.raises(ValidationError) as exc:
+            AllergyCreate(severity=AllergySeverity.MILD)
+        assert "allergen" in str(exc.value)
+
+    def test_missing_severity(self):
+        with pytest.raises(ValidationError) as exc:
+            AllergyCreate(allergen="Dust")
+        assert "severity" in str(exc.value)
+
+    def test_invalid_severity(self):
+        with pytest.raises(ValidationError):
+            AllergyCreate(allergen="Dust", severity="Critical")
+
+    def test_allergen_max_length(self):
+        with pytest.raises(ValidationError):
+            AllergyCreate(allergen="A" * 101, severity=AllergySeverity.MILD)
+
+    def test_severity_enum_values(self):
+        assert AllergySeverity.MILD.value == "Mild"
+        assert AllergySeverity.MODERATE.value == "Moderate"
+        assert AllergySeverity.SEVERE.value == "Severe"
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
