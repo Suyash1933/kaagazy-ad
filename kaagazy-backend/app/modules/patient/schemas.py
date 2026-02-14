@@ -591,3 +591,65 @@ class PatientFullResponse(BaseModel):
     media: Optional[PatientMediaResponse] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 10. VISIT (1:many with Patient)
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class VisitStatus(str, Enum):
+    DRAFT = "Draft"
+    FINALIZED = "Finalized"
+    CANCELLED = "Cancelled"
+
+
+class VisitCreate(BaseModel):
+    patient_id: UUID
+    doctor_id: UUID
+    visit_date: datetime
+    status: VisitStatus = VisitStatus.DRAFT
+    chief_complaint: Optional[str] = None
+    history_present_illness: Optional[str] = None
+    physical_examination: Optional[str] = None
+    assessment: Optional[str] = None
+    plan: Optional[str] = None
+    note_soap: Optional[str] = None
+    ai_generated: bool = False
+    follow_up_date: Optional[date] = None
+
+
+class VisitUpdate(BaseModel):
+    doctor_id: Optional[UUID] = None
+    visit_date: Optional[datetime] = None
+    status: Optional[VisitStatus] = None
+    chief_complaint: Optional[str] = None
+    history_present_illness: Optional[str] = None
+    physical_examination: Optional[str] = None
+    assessment: Optional[str] = None
+    plan: Optional[str] = None
+    note_soap: Optional[str] = None
+    ai_generated: Optional[bool] = None
+    follow_up_date: Optional[date] = None
+
+
+class VisitResponse(BaseModel):
+    visit_id: UUID
+    patient_id: UUID
+    doctor_id: UUID
+    visit_date: datetime
+    status: VisitStatus
+    chief_complaint: Optional[str] = None
+    history_present_illness: Optional[str] = None
+    physical_examination: Optional[str] = None
+    assessment: Optional[str] = None
+    plan: Optional[str] = None
+    note_soap: Optional[str] = None
+    ai_generated: bool = False
+    follow_up_date: Optional[date] = None
+    created_at: datetime
+    updated_at: datetime
+    finalized_at: Optional[datetime] = None
+    finalized_by: Optional[UUID] = None
+
+    model_config = ConfigDict(from_attributes=True)
