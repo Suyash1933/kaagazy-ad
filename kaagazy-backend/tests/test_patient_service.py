@@ -381,9 +381,9 @@ class TestPatientFullCreate:
         assert patient.contact is None
         assert patient.address is None
         assert patient.emergency_contacts == []
-        # These tables are now always initialized with empty values
-        assert patient.insurance is not None
-        assert patient.insurance.provider is None
+        # Insurance requires provider/policy_number, so not auto-created
+        assert patient.insurance is None
+        # These tables have all-optional fields, so always initialized
         assert patient.medical_profile is not None
         assert patient.preferences is not None
         assert patient.media is not None
@@ -699,7 +699,7 @@ class TestInsuranceService:
         assert insurance.coverage_amount == 1000000.0
 
     def test_upsert_updates_insurance(self, db_session, created_patient):
-        data1 = InsuranceCreate(provider="Old Provider")
+        data1 = InsuranceCreate(provider="Old Provider", policy_number="OP-001")
         insurance_service.upsert(
             db=db_session, patient_id=created_patient.patient_id, data=data1
         )
@@ -711,7 +711,7 @@ class TestInsuranceService:
         assert insurance.provider == "New Provider"
 
     def test_delete_insurance(self, db_session, created_patient):
-        data = InsuranceCreate(provider="ToDelete")
+        data = InsuranceCreate(provider="ToDelete", policy_number="TD-001")
         insurance_service.upsert(
             db=db_session, patient_id=created_patient.patient_id, data=data
         )

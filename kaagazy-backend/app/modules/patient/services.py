@@ -133,13 +133,12 @@ class PatientService:
                 for ec in data.emergency_contacts:
                     emergency_contact_service.create(db, pid, ec)
 
+            # Insurance has required fields (provider, policy_number) —
+            # only create when explicitly provided
+            if data.insurance is not None:
+                insurance_service.upsert(db, pid, data.insurance)
+
             # Always initialize these tables (all fields are nullable)
-            # Create with provided data or empty values
-            insurance_service.upsert(
-                db,
-                pid,
-                data.insurance if data.insurance is not None else InsuranceCreate(),
-            )
             medical_profile_service.upsert(
                 db,
                 pid,

@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from enum import Enum
 from typing import Any, Annotated, Optional
 from uuid import UUID
@@ -256,29 +257,41 @@ class EmergencyContactResponse(BaseModel):
 
 
 class InsuranceCreate(BaseModel):
-    provider: Optional[str] = Field(None, max_length=100)
-    policy_number: Optional[str] = Field(None, max_length=50)
+    provider: str = Field(..., max_length=100)
+    policy_number: str = Field(..., max_length=50)
     policy_holder_name: Optional[str] = Field(None, max_length=100)
+    policy_holder_relationship: Optional[str] = Field(None, max_length=20)
     policy_expiry_date: Optional[date] = None
-    coverage_amount: Optional[float] = None
+    coverage_amount: Optional[Decimal] = None
+    is_primary: Optional[bool] = True
+    is_active: Optional[bool] = True
 
 
 class InsuranceUpdate(BaseModel):
     provider: Optional[str] = Field(None, max_length=100)
     policy_number: Optional[str] = Field(None, max_length=50)
     policy_holder_name: Optional[str] = Field(None, max_length=100)
+    policy_holder_relationship: Optional[str] = Field(None, max_length=20)
     policy_expiry_date: Optional[date] = None
-    coverage_amount: Optional[float] = None
+    coverage_amount: Optional[Decimal] = None
+    is_primary: Optional[bool] = None
+    is_active: Optional[bool] = None
 
 
 class InsuranceResponse(BaseModel):
     insurance_id: UUID
     patient_id: UUID
-    provider: Optional[str] = None
-    policy_number: Optional[str] = None
+    provider: str
+    policy_number: str
     policy_holder_name: Optional[str] = None
+    policy_holder_relationship: Optional[str] = None
     policy_expiry_date: Optional[date] = None
-    coverage_amount: Optional[float] = None
+    coverage_amount: Optional[Decimal] = None
+    is_primary: bool = True
+    is_active: bool = True
+    created_at: datetime
+    version: int = 1
+    sync_status: Optional[str] = "synced"
 
     model_config = ConfigDict(from_attributes=True)
 

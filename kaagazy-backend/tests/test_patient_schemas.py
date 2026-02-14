@@ -1,6 +1,7 @@
 """Exhaustive unit tests for patient schema validation."""
 
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -333,17 +334,32 @@ class TestEmergencyContactSchema:
 
 
 class TestInsuranceSchema:
-    def test_valid_insurance_all_optional(self):
-        insurance = InsuranceCreate()
-        assert insurance.provider is None
+    def test_valid_insurance_minimal(self):
+        insurance = InsuranceCreate(
+            provider="HealthCare Plus",
+            policy_number="HC-12345",
+        )
+        assert insurance.is_primary is True
+        assert insurance.is_active is True
 
     def test_valid_insurance_full(self):
         insurance = InsuranceCreate(
             provider="HealthCare Plus",
             policy_number="HC-12345",
-            coverage_amount=1000000.0,
+            policy_holder_relationship="Self",
+            coverage_amount=Decimal("1000000.00"),
+            is_primary=False,
         )
-        assert insurance.coverage_amount == 1000000.0
+        assert insurance.coverage_amount == Decimal("1000000.00")
+        assert insurance.policy_holder_relationship == "Self"
+
+    def test_missing_provider(self):
+        with pytest.raises(ValidationError):
+            InsuranceCreate(policy_number="HC-12345")
+
+    def test_missing_policy_number(self):
+        with pytest.raises(ValidationError):
+            InsuranceCreate(provider="HealthCare Plus")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

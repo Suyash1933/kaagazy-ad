@@ -6,9 +6,9 @@ from sqlalchemy import (
     Column,
     Date,
     DateTime,
-    Float,
     ForeignKey,
     Integer,
+    Numeric,
     String,
     Text,
     Enum as SQLEnum,
@@ -177,11 +177,18 @@ class Insurance(Base):
         unique=True,
     )
 
-    provider = Column(String(100), nullable=True)
-    policy_number = Column(String(50), nullable=True)
+    provider = Column(String(100), nullable=False)
+    policy_number = Column(String(50), nullable=False)
     policy_holder_name = Column(String(100), nullable=True)
+    policy_holder_relationship = Column(String(20), nullable=True)
     policy_expiry_date = Column(Date, nullable=True)
-    coverage_amount = Column(Float, nullable=True)
+    coverage_amount = Column(Numeric(12, 2), nullable=True)
+    is_primary = Column(Boolean, default=True)
+    is_active = Column(Boolean, default=True)
+
+    created_at = Column(DateTime, default=datetime.now)
+    version = Column(Integer, default=1, nullable=False)
+    sync_status = Column(String(20), default="synced")
 
     patient = relationship("Patient", back_populates="insurance")
 
