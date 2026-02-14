@@ -1,0 +1,235 @@
+from datetime import datetime
+from uuid import uuid4
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    Enum as SQLEnum,
+)
+from sqlalchemy.dialects.postgresql import JSON, UUID as PG_UUID
+from sqlalchemy.orm import relationship
+
+from app.core.db import Base
+from app.modules.patient.schemas import Gender
+
+
+# ── 1. Patient (core) ──────────────────────────────────────────────────────────
+
+
+class Patient(Base):
+    __tablename__ = "patients"
+
+    patient_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    clinic_id = Column(
+        PG_UUID(as_uuid=True), nullable=False, index=True
+    )  # FK to clinics.id - will be added when clinics module exists
+
+    title = Column(String(10), nullable=True)
+    first_name = Column(String(50), nullable=False)
+    last_name = Column(String(50), nullable=False)
+
+    date_of_birth = Column(Date, nullable=False)
+    gender = Column(SQLEnum(Gender, name="gender_enum"), nullable=False)
+    blood_group = Column(String(5), nullable=True)
+
+    marital_status = Column(String(20), nullable=True)
+    occupation = Column(String(100), nullable=True)
+    company = Column(String(100), nullable=True)
+
+    contact_number = Column(String(20), nullable=False, index=True)
+    photo_s3_key = Column(String(255), nullable=True)
+
+    is_active = Column(Boolean, default=True)
+    created_by = Column(
+        PG_UUID(as_uuid=True), nullable=True
+    )  # FK to users.id - will be added when users module exists
+
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    version = Column(Integer, default=1, nullable=False)
+    server_updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    # relationships
+    contact = relationship("PatientContact", back_populates="patient", uselist=False)
+    address = relationship("PatientAddress", back_populates="patient", uselist=False)
+    emergency_contacts = relationship("EmergencyContact", back_populates="patient")
+    insurance = relationship("Insurance", back_populates="patient", uselist=False)
+    medical_profile = relationship(
+        "MedicalProfile", back_populates="patient", uselist=False
+    )
+    preferences = relationship(
+        "PatientPreferences", back_populates="patient", uselist=False
+    )
+    media = relationship("PatientMedia", back_populates="patient", uselist=False)
+
+
+# ── 2. Patient Contact (1:1) ───────────────────────────────────────────────────
+
+
+class PatientContact(Base):
+    __tablename__ = "patient_contacts"
+
+    contact_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    patient_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+
+    contact_number = Column(String(20), nullable=False, index=True)
+    alternate_contact_number = Column(String(20), nullable=True)
+    email = Column(String(100), nullable=True)
+    aadhar_number = Column(String(12), nullable=False, unique=True)
+    abha_id = Column(String(50), nullable=True)
+
+    patient = relationship("Patient", back_populates="contact")
+
+
+# ── 3. Patient Address (1:1) ───────────────────────────────────────────────────
+
+
+class PatientAddress(Base):
+    __tablename__ = "patient_addresses"
+
+    address_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    patient_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+
+    address = Column(Text, nullable=False)
+    city = Column(String(100), nullable=True)
+    state = Column(String(100), nullable=True)
+    pincode = Column(String(10), nullable=True)
+
+    patient = relationship("Patient", back_populates="address")
+
+
+# ── 4. Emergency Contact (1:many) ──────────────────────────────────────────────
+
+
+class EmergencyContact(Base):
+    __tablename__ = "emergency_contacts"
+
+    emergency_contact_id = Column(
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    patient_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    name = Column(String(100), nullable=False)
+    relationship_ = Column("relationship", String(50), nullable=True)
+    contact_number = Column(String(20), nullable=False)
+    email = Column(String(100), nullable=True)
+    address = Column(Text, nullable=True)
+    city = Column(String(100), nullable=True)
+    state = Column(String(100), nullable=True)
+    pincode = Column(String(10), nullable=True)
+
+    patient = relationship("Patient", back_populates="emergency_contacts")
+
+
+# ── 5. Insurance (1:1) ─────────────────────────────────────────────────────────
+
+
+class Insurance(Base):
+    __tablename__ = "insurance"
+
+    insurance_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    patient_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+
+    provider = Column(String(100), nullable=True)
+    policy_number = Column(String(50), nullable=True)
+    policy_holder_name = Column(String(100), nullable=True)
+    policy_expiry_date = Column(Date, nullable=True)
+    coverage_amount = Column(Float, nullable=True)
+
+    patient = relationship("Patient", back_populates="insurance")
+
+
+# ── 6. Medical Profile (1:1) ───────────────────────────────────────────────────
+
+
+class MedicalProfile(Base):
+    __tablename__ = "medical_profiles"
+
+    medical_profile_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    patient_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+
+    medical_conditions = Column(JSON, nullable=True)
+    current_medications = Column(Text, nullable=True)
+    previous_surgeries = Column(Text, nullable=True)
+    medical_history_notes = Column(Text, nullable=True)
+    lifestyle_options = Column(JSON, nullable=True)
+
+    patient = relationship("Patient", back_populates="medical_profile")
+
+
+# ── 7. Patient Preferences (1:1) ───────────────────────────────────────────────
+
+
+class PatientPreferences(Base):
+    __tablename__ = "patient_preferences"
+
+    preference_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    patient_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+
+    appointment_confirmations = Column(Boolean, default=True)
+    appointment_reminders = Column(Boolean, default=True)
+    prescription_ready = Column(Boolean, default=True)
+    payment_received = Column(Boolean, default=False)
+    payment_reminders = Column(Boolean, default=True)
+    system_updates = Column(Boolean, default=False)
+    email_frequency = Column(String(20), nullable=True)
+    quiet_hours = Column(String(50), nullable=True)
+
+    patient = relationship("Patient", back_populates="preferences")
+
+
+# ── 8. Patient Media (1:1) ─────────────────────────────────────────────────────
+
+
+class PatientMedia(Base):
+    __tablename__ = "patient_media"
+
+    media_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    patient_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+
+    photo_s3_key = Column(String(255), nullable=True)
+    uploaded_at = Column(DateTime, nullable=True)
+
+    patient = relationship("Patient", back_populates="media")
