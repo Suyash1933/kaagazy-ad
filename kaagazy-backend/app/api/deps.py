@@ -8,22 +8,34 @@ from app.core.logging_context import set_user_id
 
 security = HTTPBearer(auto_error=False)
 
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class CurrentUser:
+    user_id: UUID
+    email: str
+
+
 MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
+MOCK_EMAIL = "mock@test.com"
 
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
-) -> UUID:
+) -> CurrentUser:
     """
     Authenticate the request by verifying the Cognito JWT Bearer token.
-    When AUTH_ENABLED is False, returns a mock UUID for development.
+    When AUTH_ENABLED is False, returns a mock CurrentUser for development.
     """
     if not settings.AUTH_ENABLED:
-        user_id = MOCK_USER_ID
+        user = CurrentUser(user_id=MOCK_USER_ID, email=MOCK_EMAIL)
     elif not credentials:
         raise HTTPException(status_code=401, detail="Missing authorization header")
     else:
-        user_id = verify_cognito_token(credentials.credentials)
+        # verify_cognito_token is expected to return (user_id, email)
+        user_id, email = verify_cognito_token(credentials.credentials)
+        user = CurrentUser(user_id=user_id, email=email)
 
-    set_user_id(str(user_id))
-    return user_id
+    set_user_id(str(user.user_id))
+    return user

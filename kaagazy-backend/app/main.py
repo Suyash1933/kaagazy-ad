@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.api.v1.endpoints import patients
+from app.api.v1.endpoints import onboarding, patients
 from app.core.config import settings
 from app.core.db import Base, engine
 from app.core.exceptions import register_exception_handlers
@@ -16,6 +16,8 @@ from app.core.logging_context import set_request_id, set_user_id
 
 # Import models so they are registered with Base.metadata
 from app.modules.patient import models  # noqa: F401
+from app.modules.user import models as user_models  # noqa: F401
+from app.modules.clinic import models as clinic_models  # noqa: F401
 
 setup_logging(settings.LOG_LEVEL)
 logger = logging.getLogger(__name__)
@@ -106,6 +108,7 @@ app.add_middleware(
 
 # Include Routers
 app.include_router(patients.router, prefix="/api/v1", tags=["patients"])
+app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
 
 
 @app.get("/")

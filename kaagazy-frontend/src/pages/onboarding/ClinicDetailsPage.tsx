@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import KaagazyLogo from "../../assets/kaagazy-full.png";
 import SwasthiqSub from "../../assets/swasthiq-sub.png";
+import { OnboardingAPI } from "../../services/onboarding.service";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -56,16 +57,13 @@ const ClinicDetailsPage: React.FC = () => {
 
     setSaving(true);
     try {
-      localStorage.setItem(
-        "kaagazy_clinic_details",
-        JSON.stringify({
-          clinicName: details.clinicName.trim(),
-          companySize: details.companySize.trim(),
-          location: details.location.trim(),
-          website: details.website.trim(),
-        })
-      );
-      navigate("/onboarding/documents");
+      await OnboardingAPI.saveClinic({
+        name: details.clinicName.trim(),
+        location: details.location.trim(),
+        company_size: details.companySize.trim() || undefined,
+        website: details.website.trim() || undefined,
+      });
+      navigate("/onboarding/email-verification");
     } catch (err: any) {
       setError(err?.message || "Something went wrong. Please try again.");
     } finally {

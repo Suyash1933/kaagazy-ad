@@ -8,24 +8,15 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
 from app.core.db import Base, get_db
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, CurrentUser
 from app.main import app
+from app.modules.clinic.models import Clinic
+from app.modules.user.models import User
+from app.modules.user.schemas import OnboardingStatus, UserRole
 
 
-# Stub tables referenced by Patient FKs (clinics, users)
-# These don't have real models yet, so we define minimal stubs for test DB creation.
-class _ClinicStub(Base):
-    __tablename__ = "clinics"
-    __table_args__ = {"extend_existing": True}
-    id = Column(PG_UUID(as_uuid=True), primary_key=True)
-    name = Column(String(100))
+# Stubs removed - using real models from app module imports
 
-
-class _UserStub(Base):
-    __tablename__ = "users"
-    __table_args__ = {"extend_existing": True}
-    id = Column(PG_UUID(as_uuid=True), primary_key=True)
-    email = Column(String(100))
 
 # Use the same dev database for tests
 # In production, you'd point this to a separate test database
@@ -37,32 +28,44 @@ MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 
 @pytest.fixture(autouse=True)
 def setup_db():
-    """Create tables before each test, drop after. Seed stub FK targets."""
+    """Drop + create tables before each test, drop after. Seed stub FK targets."""
+    from sqlalchemy import text
+
+    # Drop everything with CASCADE to handle external FK deps
+    session = TestingSessionLocal()
+    session.execute(text("DROP SCHEMA public CASCADE"))
+    session.execute(text("CREATE SCHEMA public"))
+    session.commit()
+    session.close()
+
     Base.metadata.create_all(bind=engine)
 
     # Seed stub rows so FK constraints are satisfied
     session = TestingSessionLocal()
     try:
-        from sqlalchemy import text
-
-        session.execute(
-            text(
-                "INSERT INTO clinics (id, name) VALUES (:id, :name) ON CONFLICT DO NOTHING"
-            ),
-            {"id": "22222222-2222-2222-2222-222222222222", "name": "Test Clinic"},
+        # Seed using ORM objects to handle types (UUID, Enums) correctly
+        clinic_a = Clinic(
+            clinic_id=UUID("22222222-2222-2222-2222-222222222222"),
+            name="Test Clinic",
+            location="Test Loc",
         )
-        session.execute(
-            text(
-                "INSERT INTO clinics (id, name) VALUES (:id, :name) ON CONFLICT DO NOTHING"
-            ),
-            {"id": "33333333-3333-3333-3333-333333333333", "name": "Test Clinic B"},
+        clinic_b = Clinic(
+            clinic_id=UUID("33333333-3333-3333-3333-333333333333"),
+            name="Test Clinic B",
+            location="Test Loc",
         )
-        session.execute(
-            text(
-                "INSERT INTO users (id, email) VALUES (:id, :email) ON CONFLICT DO NOTHING"
-            ),
-            {"id": str(MOCK_USER_ID), "email": "mock@test.com"},
+        user = User(
+            user_id=MOCK_USER_ID,
+            email="mock@test.com",
+            first_name="Mock",
+            last_name="User",
+            role=UserRole.DOCTOR,
+            onboarding_status=OnboardingStatus.CLINIC_DETAILS_PENDING,
+            is_active=True,
         )
+        session.add(clinic_a)
+        session.add(clinic_b)
+        session.add(user)
         session.commit()
     finally:
         session.close()
@@ -90,7 +93,7 @@ def client(db_session):
         yield db_session
 
     def _override_get_current_user():
-        return MOCK_USER_ID
+        return CurrentUser(user_id=MOCK_USER_ID, email="mock@test.com")
 
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_current_user] = _override_get_current_user

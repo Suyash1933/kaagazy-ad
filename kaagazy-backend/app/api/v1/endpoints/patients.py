@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, CurrentUser
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
 from app.modules.patient.schemas import (
@@ -31,11 +31,11 @@ def _now():
 )
 def create_patient(
     patient_in: PatientFullCreate,
-    current_user_id: UUID = Depends(get_current_user),
+    current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     patient = patient_service.create_patient_full(
-        db=db, data=patient_in, created_by=current_user_id
+        db=db, data=patient_in, created_by=current_user.user_id
     )
     return BaseAPIResponse(success=True, data=patient, timestamp=_now())
 
@@ -46,7 +46,7 @@ def create_patient(
 )
 def get_patient(
     patient_id: UUID,
-    current_user_id: UUID = Depends(get_current_user),
+    current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     patient = patient_service.get_patient_full(db=db, patient_id=patient_id)
@@ -61,7 +61,7 @@ def list_patients(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
     clinic_id: Optional[UUID] = Query(None),
-    current_user_id: UUID = Depends(get_current_user),
+    current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     patients = patient_service.get_patients(
@@ -77,13 +77,13 @@ def list_patients(
 def update_patient(
     patient_id: UUID,
     patient_in: PatientPatchUpdate,
-    current_user_id: UUID = Depends(get_current_user),
+    current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
     Update patient using table-based structure.
     Only updates provided fields. Uses transactions for atomicity.
-    
+
     Request body should be grouped by table names:
     {
         "patients": {"blood_group": "O+", "marital_status": "Married"},
@@ -107,7 +107,7 @@ def update_patient(
 )
 def delete_patient(
     patient_id: UUID,
-    current_user_id: UUID = Depends(get_current_user),
+    current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     patient = patient_service.delete_patient(db=db, patient_id=patient_id)

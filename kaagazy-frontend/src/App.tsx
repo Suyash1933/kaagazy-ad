@@ -6,7 +6,6 @@ import LoginPage from "./pages/auth/LoginPage";
 import SignUpPage from "./pages/auth/SignUpPage";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
 import DashboardPage from "./pages/dashboard/DashboardPage";
-import OnboardingPage from "./pages/onboarding/OnboardingPage";
 import DocumentUploadPage from "./pages/onboarding/DocumentUploadPage";
 import EmailVerificationPage from "./pages/onboarding/EmailVerificationPage";
 import ClinicDetailsPage from "./pages/onboarding/ClinicDetailsPage";
@@ -21,13 +20,21 @@ const App: React.FC = () => {
         <Route path="/signup" element={<SignUpPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/onboarding/documents" element={<DocumentUploadPage />} />
-        <Route path="/onboarding/email-verification" element={<EmailVerificationPage />} />
-        <Route path="/onboarding/clinic-details" element={<ClinicDetailsPage />} />
+        <Route
+          path="/onboarding/email-verification"
+          element={<EmailVerificationPage />}
+        />
+        <Route
+          path="/onboarding/clinic-details"
+          element={<ClinicDetailsPage />}
+        />
 
-          <Route path="/onboarding" element={<OnboardingPage />} />
+        <Route
+          path="/onboarding"
+          element={<Navigate to="/onboarding/clinic-details" replace />}
+        />
         {/* Protected: must be signed in */}
         <Route element={<RequireAuth children={undefined} />}>
-          
           <Route path="/dashboard" element={<DashboardPage />} />
         </Route>
 

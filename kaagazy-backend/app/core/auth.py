@@ -64,9 +64,9 @@ def _find_key(kid: str) -> dict:
     raise HTTPException(status_code=401, detail="Token signing key not found")
 
 
-def verify_cognito_token(token: str) -> UUID:
+def verify_cognito_token(token: str) -> tuple[UUID, str]:
     """
-    Verify a Cognito JWT (access or ID token) and return the subject as UUID.
+    Verify a Cognito JWT (access or ID token) and return (user_id, email).
 
     Raises HTTPException(401) on any verification failure.
     """
@@ -114,6 +114,14 @@ def verify_cognito_token(token: str) -> UUID:
         raise HTTPException(status_code=401, detail="Token missing subject")
 
     try:
-        return UUID(sub)
+        user_id = UUID(sub)
     except ValueError:
         raise HTTPException(status_code=401, detail="Invalid subject in token")
+
+    # Extract email from JWT payload
+    email = payload.get("email", "")
+    if not email:
+        # For access tokens, email may not be present; use username as fallback
+        email = payload.get("username", "")
+
+    return user_id, email
