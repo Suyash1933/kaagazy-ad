@@ -1,44 +1,56 @@
+# Environment Variables
+.env
+.env.local
+.env.*.local
+
 # Python
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual Environments
 venv/
 env/
 ENV/
-build/
-dist/
-*.egg-info/
+.venv/
 
-# Environment
-.env
-.env.local
-.env.*.local
-
-# IDE
-.vscode/
+# IDEs
 .idea/
-*.swp
-*.swo
-.DS_Store
-
-# Database
-*.db
-*.sqlite3
-
-# Alembic
-alembic/versions/*.pyc
-
-# Testing
-.coverage
-htmlcov/
-.pytest_cache/
-.tox/
+.vscode/
 
 # Logs
-logs/
 *.log
 
-# Jupyter
-.ipynb_checkpoints
+# Unit Test / Coverage
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+test_api.py
