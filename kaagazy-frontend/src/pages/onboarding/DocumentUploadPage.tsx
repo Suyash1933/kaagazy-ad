@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import { OnboardingAPI } from "../../services/onboarding.service";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -390,6 +391,10 @@ const DocumentUploadPage: React.FC = () => {
   const uploadedCount = Object.values(files).filter(
     (f) => f.status === "uploaded"
   ).length;
+  const requiredDocs = DOCUMENTS.filter((d) => d.required);
+  const missingRequired = requiredDocs.filter(
+    (d) => files[d.id]?.status !== "uploaded"
+  ).length;
   const totalRemaining = DOCUMENTS.filter(
     (d) => files[d.id]?.status !== "uploaded"
   ).length;
@@ -445,18 +450,17 @@ const DocumentUploadPage: React.FC = () => {
   const handleSubmit = async () => {
     setError(null);
 
-    if (totalRemaining > 0) {
+    if (missingRequired > 0) {
       setError(
-        `Please upload all ${DOCUMENTS.length} documents before submitting.`
+        `Please upload all ${requiredDocs.length} required documents before submitting.`
       );
       return;
     }
 
     setSubmitting(true);
     try {
-      // TODO: integrate with backend (AWS Amplify Storage / API)
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      navigate("/dashboard", { replace: true });
+      await OnboardingAPI.submitDocuments();
+      navigate("/onboarding/email-verification", { replace: true });
     } catch (err: any) {
       setError(err?.message || "Submission failed. Please try again.");
     } finally {
@@ -601,7 +605,7 @@ const DocumentUploadPage: React.FC = () => {
             <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6 order-1 sm:order-2">
               <button
                 type="button"
-                onClick={() => navigate(-1)}
+                onClick={() => navigate("/onboarding/clinic-details")}
                 className="text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors"
               >
                 Back

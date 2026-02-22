@@ -27,7 +27,9 @@ async function apiRequest<T>(
 
   try {
     const session = await fetchAuthSession();
-    const token = session.tokens?.accessToken?.toString();
+    // Use the ID token so the backend can read the user's real email, name,
+    // and custom:role attributes directly from the JWT claims.
+    const token = session.tokens?.idToken?.toString();
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
@@ -91,8 +93,23 @@ export interface DocumentData {
 }
 
 export const OnboardingAPI = {
+  setRole(role: string): Promise<{ message: string }> {
+    return apiRequest<{ message: string }>("/auth/role", {
+      method: "POST",
+      body: JSON.stringify({ role }),
+    });
+  },
+
+  getMe(): Promise<{ role: string }> {
+    return apiRequest<{ role: string }>("/auth/me");
+  },
+
   getStatus(): Promise<OnboardingStatusData> {
     return apiRequest<OnboardingStatusData>("/onboarding/status");
+  },
+
+  getClinic(): Promise<ClinicData> {
+    return apiRequest<ClinicData>("/onboarding/clinic");
   },
 
   saveClinic(data: {
@@ -104,6 +121,24 @@ export const OnboardingAPI = {
     return apiRequest<ClinicData>("/onboarding/clinic", {
       method: "POST",
       body: JSON.stringify(data),
+    });
+  },
+
+  updateClinic(data: {
+    name: string;
+    location: string;
+    company_size?: string;
+    website?: string;
+  }): Promise<ClinicData> {
+    return apiRequest<ClinicData>("/onboarding/clinic", {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  submitDocuments(): Promise<{ message: string }> {
+    return apiRequest<{ message: string }>("/onboarding/documents", {
+      method: "POST",
     });
   },
 

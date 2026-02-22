@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.core.validators import PhoneNumber
+from app.modules.user.schemas import OnboardingStatus
 
 
 class ClinicCreate(BaseModel):
@@ -30,6 +31,14 @@ class ClinicUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 
+class ClinicDocumentUrls(BaseModel):
+    """Used internally to write S3 document URLs onto the clinic record."""
+    doc_aadhar_url: Optional[str] = None
+    doc_medical_registration_url: Optional[str] = None
+    doc_medical_degree_url: Optional[str] = None
+    doc_experience_url: Optional[str] = None
+
+
 class ClinicResponse(BaseModel):
     clinic_id: UUID
     name: str
@@ -40,6 +49,11 @@ class ClinicResponse(BaseModel):
     phone: Optional[str] = None
     email: Optional[str] = None
     license_number: Optional[str] = None
+    onboarding_status: OnboardingStatus
+    doc_aadhar_url: Optional[str] = None
+    doc_medical_registration_url: Optional[str] = None
+    doc_medical_degree_url: Optional[str] = None
+    doc_experience_url: Optional[str] = None
     is_active: bool = True
     created_by: Optional[UUID] = None
     created_at: datetime

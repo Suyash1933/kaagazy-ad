@@ -15,10 +15,12 @@ from dataclasses import dataclass
 class CurrentUser:
     user_id: UUID
     email: str
+    role: str = ""
 
 
 MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 MOCK_EMAIL = "mock@test.com"
+MOCK_ROLE = "Admin"
 
 
 async def get_current_user(
@@ -29,13 +31,12 @@ async def get_current_user(
     When AUTH_ENABLED is False, returns a mock CurrentUser for development.
     """
     if not settings.AUTH_ENABLED:
-        user = CurrentUser(user_id=MOCK_USER_ID, email=MOCK_EMAIL)
+        user = CurrentUser(user_id=MOCK_USER_ID, email=MOCK_EMAIL, role=MOCK_ROLE)
     elif not credentials:
         raise HTTPException(status_code=401, detail="Missing authorization header")
     else:
-        # verify_cognito_token is expected to return (user_id, email)
-        user_id, email = verify_cognito_token(credentials.credentials)
-        user = CurrentUser(user_id=user_id, email=email)
+        user_id, email, role = verify_cognito_token(credentials.credentials)
+        user = CurrentUser(user_id=user_id, email=email, role=role)
 
     set_user_id(str(user.user_id))
     return user

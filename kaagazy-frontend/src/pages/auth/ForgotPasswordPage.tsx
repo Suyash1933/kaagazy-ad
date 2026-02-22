@@ -24,7 +24,7 @@ const ForgotPasswordPage: React.FC = () => {
     setInfo(null);
 
 
-    const username = email.trim().toLowerCase();
+    const username = email.trim();
     if (!username) {
       setError("Please enter your email.");
       return;
@@ -32,7 +32,7 @@ const ForgotPasswordPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await resetPassword({ username: email.trim() });
+      await resetPassword({ username });
       setStep("confirm");
       setInfo("We have sent a reset code to your email.");
     } catch (err: any) {
@@ -55,7 +55,7 @@ const ForgotPasswordPage: React.FC = () => {
       setError("Passwords do not match.");
       return;
     }
-    const username = email.trim().toLowerCase();
+    const username = email.trim();
 
     setIsSubmitting(true);
     try {
@@ -99,28 +99,28 @@ const ForgotPasswordPage: React.FC = () => {
       {step === "request" ? (
         <form onSubmit={handleRequestCode} className="space-y-4">
           <div>
-            <label className="block text-[11px] font-medium text-slate-600">
+            <label className="block text-sm font-medium text-slate-600">
               Email
             </label>
-            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
               <input
                 type="email"
                 required
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                className="w-full border-none bg-transparent text-xs text-slate-900 outline-none placeholder-slate-400"
+                className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
                 placeholder="Enter your email"
               />
             </div>
           </div>
 
           {error && (
-            <p className="text-[11px] text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+            <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-3">
               {error}
             </p>
           )}
           {info && (
-            <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+            <p className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-4 py-3">
               {info}
             </p>
           )}
@@ -128,17 +128,17 @@ const ForgotPasswordPage: React.FC = () => {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="mt-1 w-40 rounded-full bg-[#0066ff] px-4 py-2 text-[11px] font-medium text-white shadow-sm hover:bg-[#0051cc] disabled:opacity-60 disabled:cursor-not-allowed"
+            className="mt-1 rounded-full bg-[#0066ff] px-6 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[#0051cc] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isSubmitting ? "Sending..." : "Send reset code"}
           </button>
 
-          <div className="pt-4 text-[11px] text-slate-500">
+          <div className="pt-4 text-sm text-slate-500">
             Remember your password?
             <button
               type="button"
               onClick={goToLogin}
-              className="ml-1 font-medium text-[#0066cc] hover:underline"
+              className="ml-1 font-medium text-[#0066cc] hover:underline text-sm"
             >
               Back to login
             </button>
@@ -147,74 +147,74 @@ const ForgotPasswordPage: React.FC = () => {
       ) : (
         <form onSubmit={handleConfirmReset} className="space-y-4">
           <div>
-            <label className="block text-[11px] font-medium text-slate-600">
+            <label className="block text-sm font-medium text-slate-600">
               Email
             </label>
-            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
               <input
                 type="email"
                 value={email}
                 disabled
-                className="w-full border-none bg-transparent text-xs text-slate-500 outline-none"
+                className="w-full border-none bg-transparent text-sm text-slate-500 outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-medium text-slate-600">
+            <label className="block text-sm font-medium text-slate-600">
               Reset code
             </label>
-            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
               <input
                 type="text"
                 required
                 value={code}
                 onChange={e => setCode(e.target.value)}
-                className="w-full border-none bg-transparent text-xs text-slate-900 outline-none placeholder-slate-400"
+                className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
                 placeholder="Enter the code"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-medium text-slate-600">
+            <label className="block text-sm font-medium text-slate-600">
               New password
             </label>
-            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
               <input
                 type="password"
                 required
                 value={newPassword}
                 onChange={e => setNewPassword(e.target.value)}
-                className="w-full border-none bg-transparent text-xs text-slate-900 outline-none placeholder-slate-400"
+                className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
                 placeholder="Enter new password"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-medium text-slate-600">
+            <label className="block text-sm font-medium text-slate-600">
               Confirm password
             </label>
-            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
               <input
                 type="password"
                 required
                 value={confirmPassword}
                 onChange={e => setConfirmPassword(e.target.value)}
-                className="w-full border-none bg-transparent text-xs text-slate-900 outline-none placeholder-slate-400"
+                className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
                 placeholder="Re enter new password"
               />
             </div>
           </div>
 
           {error && (
-            <p className="text-[11px] text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+            <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-3">
               {error}
             </p>
           )}
           {info && (
-            <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+            <p className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-4 py-3">
               {info}
             </p>
           )}
@@ -222,7 +222,7 @@ const ForgotPasswordPage: React.FC = () => {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="mt-1 w-40 rounded-full bg-[#0066ff] px-4 py-2 text-[11px] font-medium text-white shadow-sm hover:bg-[#0051cc] disabled:opacity-60 disabled:cursor-not-allowed"
+            className="mt-1 rounded-full bg-[#0066ff] px-6 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[#0051cc] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isSubmitting ? "Updating..." : "Update password"}
           </button>

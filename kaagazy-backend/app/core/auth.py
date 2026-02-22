@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 import time
@@ -5,7 +6,7 @@ import urllib.request
 from uuid import UUID
 
 from fastapi import HTTPException
-from jose import jwt, JWTError
+from jose import jwk, jwt, JWTError
 
 from app.core.config import settings
 
@@ -64,12 +65,25 @@ def _find_key(kid: str) -> dict:
     raise HTTPException(status_code=401, detail="Token signing key not found")
 
 
-def verify_cognito_token(token: str) -> tuple[UUID, str]:
+def _base64url_decode(s: str) -> bytes:
+    """Decode a base64url-encoded string (adds padding if needed)."""
+    padding = 4 - len(s) % 4
+    if padding != 4:
+        s += "=" * padding
+    return base64.urlsafe_b64decode(s)
+
+
+def verify_cognito_token(token: str) -> tuple[UUID, str, str]:
     """
-    Verify a Cognito JWT (access or ID token) and return (user_id, email).
+    Verify a Cognito JWT (access or ID token) and return (user_id, email, role).
+
+    Uses the same manual approach as cognitojwt — constructs the RSA public key
+    from the JWKS, verifies the signature directly, then reads claims without
+    relying on jose.jwt.decode() which has known quirks with Cognito OAuth tokens.
 
     Raises HTTPException(401) on any verification failure.
     """
+    # ── Step 1: Parse the token header to get the key ID ──────────────────
     try:
         unverified_header = jwt.get_unverified_header(token)
     except JWTError:
@@ -79,36 +93,65 @@ def verify_cognito_token(token: str) -> tuple[UUID, str]:
     if not kid:
         raise HTTPException(status_code=401, detail="Token missing key ID")
 
-    key = _find_key(kid)
+    # ── Step 2: Find the matching public key ───────────────────────────────
+    key_dict = _find_key(kid)
 
+    # ── Step 3: Verify the RSA signature manually ──────────────────────────
+    # Split into <header>.<payload> and <signature> parts.
     try:
-        payload = jwt.decode(
-            token,
-            key,
-            algorithms=["RS256"],
-            issuer=settings.cognito_issuer_url,
-            options={"verify_aud": False},
-        )
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Token has expired")
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
+        message, encoded_sig = token.rsplit(".", 1)
+        decoded_sig = _base64url_decode(encoded_sig)
+        public_key = jwk.construct(key_dict)
 
-    # Validate token_use
+        if not public_key.verify(message.encode("utf-8"), decoded_sig):
+            raise HTTPException(status_code=401, detail="Token signature invalid")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("RSA signature verification failed: %s", exc)
+        raise HTTPException(status_code=401, detail="Token signature invalid")
+
+    # ── Step 4: Read claims (no decode — signature already verified above) ──
+    try:
+        payload = jwt.get_unverified_claims(token)
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Could not read token claims")
+
+    # ── Step 5: Validate standard claims ──────────────────────────────────
+    # Expiry
+    if time.time() > payload.get("exp", 0):
+        raise HTTPException(status_code=401, detail="Token has expired")
+
+    # Issuer
+    expected_issuer = settings.cognito_issuer_url
+    if payload.get("iss") != expected_issuer:
+        logger.warning(
+            "Issuer mismatch: token_iss=%s expected=%s",
+            payload.get("iss"),
+            expected_issuer,
+        )
+        raise HTTPException(status_code=401, detail="Invalid token issuer")
+
+    # Token type
     token_use = payload.get("token_use")
     if token_use not in ("access", "id"):
         raise HTTPException(status_code=401, detail="Invalid token type")
 
-    # Validate client_id / aud depending on token type
+    # ── Step 6: Validate audience / client ────────────────────────────────
     expected_client_id = settings.AWS_COGNITO_CLIENT_ID
     if token_use == "access":
         if payload.get("client_id") != expected_client_id:
             raise HTTPException(status_code=401, detail="Token not issued for this application")
-    else:  # id token
-        if payload.get("aud") != expected_client_id:
+    else:  # id token — aud may be a string or a list
+        aud = payload.get("aud")
+        aud_ok = (
+            aud == expected_client_id
+            or (isinstance(aud, list) and expected_client_id in aud)
+        )
+        if not aud_ok:
             raise HTTPException(status_code=401, detail="Token not issued for this application")
 
-    # Extract sub claim
+    # ── Step 7: Extract user identity ─────────────────────────────────────
     sub = payload.get("sub")
     if not sub:
         raise HTTPException(status_code=401, detail="Token missing subject")
@@ -118,10 +161,10 @@ def verify_cognito_token(token: str) -> tuple[UUID, str]:
     except ValueError:
         raise HTTPException(status_code=401, detail="Invalid subject in token")
 
-    # Extract email from JWT payload
-    email = payload.get("email", "")
-    if not email:
-        # For access tokens, email may not be present; use username as fallback
-        email = payload.get("username", "")
+    # email — present in ID tokens; access tokens use username
+    email = payload.get("email", "") or payload.get("username", "")
 
-    return user_id, email
+    # custom:role — only in ID tokens
+    role = payload.get("custom:role", "")
+
+    return user_id, email, role

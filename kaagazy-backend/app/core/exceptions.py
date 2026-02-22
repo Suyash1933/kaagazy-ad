@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.core.config import settings
 from app.core.responses import BaseAPIResponse, ErrorDetail, ErrorResponse
 
 logger = logging.getLogger(__name__)
@@ -95,13 +96,24 @@ async def generic_exception_handler(
         exc_info=True,
     )
 
-    return _make_error_response(
+    response = _make_error_response(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         error=ErrorResponse(
             code="INTERNAL_SERVER_ERROR",
             message="An unexpected error occurred",
         ),
     )
+
+    # FastAPI's ServerErrorMiddleware sits OUTSIDE CORSMiddleware in the middleware
+    # stack, so 500 responses handled here bypass CORSMiddleware and lack CORS
+    # headers. Add them manually so the browser can read the error body.
+    origin = request.headers.get("origin", "")
+    if origin in settings.CORS_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Vary"] = "Origin"
+
+    return response
 
 
 def register_exception_handlers(app: FastAPI) -> None:

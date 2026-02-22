@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     # Auth toggle — set to true to enable real Cognito JWT verification
     AUTH_ENABLED: bool = False
 
+    # CORS — origins allowed to call the API
+    CORS_ORIGINS: list[str] = ["http://localhost:3000"]
+
     # Logging
     LOG_LEVEL: str = "INFO"
 

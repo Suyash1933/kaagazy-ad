@@ -19,10 +19,9 @@ class UserRole(str, Enum):
 
 
 class OnboardingStatus(str, Enum):
-    PROFILE_PENDING = "profile_pending"
     CLINIC_DETAILS_PENDING = "clinic_details_pending"
-    EMAIL_VERIFICATION_PENDING = "email_verification_pending"
     DOCUMENTS_PENDING = "documents_pending"
+    EMAIL_VERIFICATION_PENDING = "email_verification_pending"
     COMPLETED = "completed"
 
 
@@ -49,7 +48,6 @@ class UserUpdate(BaseModel):
     phone: Optional[PhoneNumber] = Field(None, max_length=20)
     is_active: Optional[bool] = None
     clinic_id: Optional[UUID] = None
-    onboarding_status: Optional[OnboardingStatus] = None
 
 
 class UserResponse(BaseModel):
@@ -60,7 +58,6 @@ class UserResponse(BaseModel):
     last_name: str
     role: UserRole
     phone: Optional[str] = None
-    onboarding_status: OnboardingStatus
     is_active: bool
     last_login: Optional[datetime] = None
     created_at: datetime

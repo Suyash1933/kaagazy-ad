@@ -1,103 +1,136 @@
+// src/components/RequireAuth.tsx
 import React, { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getCurrentUser } from "aws-amplify/auth";
 import { OnboardingAPI } from "../services/onboarding.service";
 
-type RequireAuthProps = {
-  children: React.ReactNode;
-};
+/**
+ * Ordered list of onboarding steps.
+ * Index 0 is the first step, last index is the last step before completion.
+ */
+const STEP_ORDER = [
+  "clinic_details_pending",
+  "documents_pending",
+  "email_verification_pending",
+] as const;
 
-const ONBOARDING_ROUTES: Record<string, string> = {
-  profile_pending: "/onboarding/clinic-details", // Skip profile step, go to clinic
+/** Maps each onboarding status to its route. */
+const STATUS_TO_ROUTE: Record<string, string> = {
   clinic_details_pending: "/onboarding/clinic-details",
-  email_verification_pending: "/onboarding/email-verification",
   documents_pending: "/onboarding/documents",
+  email_verification_pending: "/onboarding/email-verification",
 };
 
-const RequireAuth: React.FC<RequireAuthProps> = ({ children }) => {
+/** Maps each onboarding route to its status key (reverse of STATUS_TO_ROUTE). */
+const ROUTE_TO_STATUS: Record<string, string> = {
+  "/onboarding/clinic-details": "clinic_details_pending",
+  "/onboarding/documents": "documents_pending",
+  "/onboarding/email-verification": "email_verification_pending",
+};
+
+const RequireAuth: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [checking, setChecking] = useState(true);
-  const [allowed, setAllowed] = useState(false);
+  const [authorized, setAuthorized] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setAuthorized(false);
 
-    const checkAuthAndOnboarding = async () => {
+    const check = async () => {
+      // Step 1: Verify the user is authenticated.
       try {
         await getCurrentUser();
-
-        const isOnboardingPath = location.pathname.startsWith("/onboarding");
-
-        let onboardingStatus: string;
-        try {
-          const status = await OnboardingAPI.getStatus();
-          onboardingStatus = status.onboarding_status;
-        } catch {
-          // User not in DB yet — treat as first onboarding step
-          onboardingStatus = "clinic_details_pending";
-        }
-
-        if (cancelled) return;
-
-        if (onboardingStatus === "completed") {
-          if (isOnboardingPath) {
-            navigate("/dashboard", { replace: true });
-            return;
-          }
-          setAllowed(true);
-          return;
-        }
-
-        // Not completed — determine the correct onboarding route
-        const targetRoute =
-          ONBOARDING_ROUTES[onboardingStatus] || "/onboarding/clinic-details";
-
-        // If already on an onboarding path, allow it (no redirect loop)
-        // But enforce correct step if trying to access deep step without completing previous?
-        // For simplicity: if on ANY onboarding path, just allow, EXCEPT if status dictates otherwise?
-        // Let's just redirect to targetRoute if explicitly needed.
-
-        // If we are on an onboarding path, we are generally OK, unless it's the WRONG one.
-        // But preventing loops is key.
-        if (isOnboardingPath) {
-          // Optional: stricter checking could go here
-          setAllowed(true);
-          return;
-        }
-
-        // Otherwise redirect to the correct onboarding step
-        navigate(targetRoute, { replace: true });
       } catch {
         if (!cancelled) {
           navigate("/login", { replace: true });
         }
-      } finally {
-        if (!cancelled) {
-          setChecking(false);
+        return;
+      }
+
+      // Step 2: Check the user has selected a role (DB is authoritative).
+      try {
+        const { role } = await OnboardingAPI.getMe();
+        if (!role) {
+          if (!cancelled) navigate("/auth/role", { replace: true });
+          return;
+        }
+      } catch {
+        if (!cancelled) navigate("/auth/role", { replace: true });
+        return;
+      }
+
+      let onboardingStatus: string;
+      try {
+        const { onboarding_status } = await OnboardingAPI.getStatus();
+        onboardingStatus = onboarding_status;
+      } catch {
+        // User not yet in DB — start from the first onboarding step.
+        onboardingStatus = "clinic_details_pending";
+      }
+
+      if (cancelled) return;
+
+      const isOnboardingRoute = location.pathname.startsWith("/onboarding");
+
+      // Step 4: Onboarding complete — only allow dashboard.
+      if (onboardingStatus === "completed") {
+        if (isOnboardingRoute) {
+          navigate("/dashboard", { replace: true });
+          return;
+        }
+        setAuthorized(true);
+        return;
+      }
+
+      // Step 5: Onboarding not complete — block dashboard access.
+      if (!isOnboardingRoute) {
+        const pendingRoute =
+          STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
+        navigate(pendingRoute, { replace: true });
+        return;
+      }
+
+      // Step 6: On an onboarding route — block access to future steps.
+      const routeStatus = ROUTE_TO_STATUS[location.pathname];
+      if (routeStatus) {
+        const userStepIndex = STEP_ORDER.indexOf(
+          onboardingStatus as (typeof STEP_ORDER)[number]
+        );
+        const routeStepIndex = STEP_ORDER.indexOf(
+          routeStatus as (typeof STEP_ORDER)[number]
+        );
+
+        if (routeStepIndex > userStepIndex) {
+          // User is trying to jump ahead — redirect to their current pending step.
+          const pendingRoute =
+            STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
+          navigate(pendingRoute, { replace: true });
+          return;
         }
       }
+
+      // Authenticated, onboarding in progress, on a valid step — allow.
+      setAuthorized(true);
     };
 
-    checkAuthAndOnboarding();
+    check();
 
     return () => {
       cancelled = true;
     };
-  }, [navigate, location.pathname]);
+  }, [location.pathname, navigate]);
 
-  if (checking) {
+  if (!authorized) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F5F5F7]">
-        <div className="text-sm text-slate-500">Checking session...</div>
+        <div className="text-sm text-slate-500">Checking session…</div>
       </div>
     );
   }
 
-  if (!allowed) return null;
-
-  return <>{children}</>;
+  return <Outlet />;
 };
 
 export default RequireAuth;
