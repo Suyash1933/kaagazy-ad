@@ -83,10 +83,21 @@ def verify_cognito_token(token: str) -> tuple[UUID, str, str]:
 
     Raises HTTPException(401) on any verification failure.
     """
+    try:
+        return _verify_cognito_token_inner(token)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Unexpected error in verify_cognito_token: %s", exc, exc_info=True)
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+
+def _verify_cognito_token_inner(token: str) -> tuple[UUID, str, str]:
+    """Inner implementation — any unexpected exception bubbles up to the wrapper."""
     # ── Step 1: Parse the token header to get the key ID ──────────────────
     try:
         unverified_header = jwt.get_unverified_header(token)
-    except JWTError:
+    except Exception:
         raise HTTPException(status_code=401, detail="Invalid token header")
 
     kid = unverified_header.get("kid")
@@ -114,7 +125,7 @@ def verify_cognito_token(token: str) -> tuple[UUID, str, str]:
     # ── Step 4: Read claims (no decode — signature already verified above) ──
     try:
         payload = jwt.get_unverified_claims(token)
-    except JWTError:
+    except Exception:
         raise HTTPException(status_code=401, detail="Could not read token claims")
 
     # ── Step 5: Validate standard claims ──────────────────────────────────

@@ -92,22 +92,28 @@ const RoleSelectionPage: React.FC = () => {
     let cancelled = false;
 
     const check = async () => {
+      // Step 1: Must be signed in — redirect to /login if not.
       try {
         await getCurrentUser();
+      } catch {
+        if (!cancelled) navigate("/login", { replace: true });
+        return;
+      }
+
+      // Step 2: Check if role already set. Failure here means we stay on this
+      // page so the user can select their role — never redirect back to /login.
+      try {
         const { role } = await OnboardingAPI.getMe();
-
         if (cancelled) return;
-
         if (role) {
-          // Role already selected — go straight to onboarding
           navigate("/onboarding/clinic-details", { replace: true });
           return;
         }
-
-        setIsLoading(false);
       } catch {
-        if (!cancelled) navigate("/login", { replace: true });
+        // getMe() failed — user is authenticated, show the role picker anyway.
       }
+
+      if (!cancelled) setIsLoading(false);
     };
 
     check();

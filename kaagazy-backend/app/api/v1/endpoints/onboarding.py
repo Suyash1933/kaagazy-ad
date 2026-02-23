@@ -106,8 +106,12 @@ def get_me(
     The DB is the authoritative source; the JWT claim is the fallback (covers
     legacy email/password users whose DB record pre-dates role selection).
     """
-    user = user_service.get_user(db, current_user.user_id)
-    role = (user.role.value if (user and user.role) else "") or (current_user.role or "")
+    try:
+        user = user_service.get_user(db, current_user.user_id)
+        role = (user.role.value if (user and user.role) else "") or (current_user.role or "")
+    except Exception as exc:
+        logger.warning("get_me DB lookup failed for %s: %s", current_user.user_id, exc)
+        role = current_user.role or ""
     return BaseAPIResponse(success=True, data={"role": role})
 
 
