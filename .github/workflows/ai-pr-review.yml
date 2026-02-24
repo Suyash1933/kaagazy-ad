@@ -1,0 +1,87 @@
+name: AI PR Review (L1)
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main, develop]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  ai-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get PR diff
+        id: diff
+        run: |
+          git diff origin/${{ github.base_ref }}...HEAD > pr_diff.txt
+          echo "diff_size=$(wc -c < pr_diff.txt)" >> $GITHUB_OUTPUT
+
+      - name: Run AI Review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.KAAGAZY_PR_REVIEW_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          pip install anthropic requests
+
+          python3 << 'EOF'
+          import anthropic, os, requests
+
+          diff = open("pr_diff.txt").read()[:15000]  # truncate for context limit
+
+          client = anthropic.Anthropic(api_key=os.environ["KAAGAZY_PR_REVIEW_KEY"])
+
+          system_prompt = """You are an expert code reviewer who has relative experience as a Senior Software Engineer for a healthcare EMR system 
+          built on AWS infrastructure (Lambda, RDS PostgreSQL, API Gateway, S3). 
+
+          Review the PR diff and check for:
+          1. Security issues (hardcoded credentials, overly permissive IAM, public S3/RDS)
+          2. AWS best practices (Lambda timeout, memory, error handling)
+          3. Missing input validation or SQL injection risks
+          4. HIPAA/PHI data handling concerns (logging PII, unencrypted data)
+          5. Python code quality and error handling
+          6. Missing tests or test coverage gaps
+          7. proper API sturcture and python best practices
+          8. Mandating Repository Pattern for all DB access
+          9. Structure: Handler → Service → Repository. Never skip layers.
+          10. All datetimes in UTC
+          12. Patterns: Repository, Service Layer, Factory (DB connections), Decorator (auth/errors), Strategy (billing/prescription rules).
+          11. Every write operation gets an audit log entry
+
+          Format your response as:
+          ## 🤖 AI L1 Review Summary
+          
+          ### 🔴 Blockers (must fix before merge)
+          ### 🟡 Warnings (should fix)  
+          ### 🟢 Suggestions (optional improvements)
+          ### ✅ Looks Good
+          
+          End with: **kindly note, L2 review is still required before merge.**"""
+
+          response = client.messages.create(
+              model="claude-opus-4-6",
+              max_tokens=2000,
+              system=system_prompt,
+              messages=[{"role": "user", "content": f"Review this PR diff:\n\n```diff\n{diff}\n```"}]
+          )
+
+          review_text = response.content[0].text
+
+          # Post as PR comment via GitHub API
+          headers = {
+              "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+              "Accept": "application/vnd.github+json"
+          }
+          url = f"https://api.github.com/repos/{os.environ['REPO']}/issues/{os.environ['PR_NUMBER']}/comments"
+          requests.post(url, json={"body": review_text}, headers=headers)
+          print("Review posted successfully")
+          EOF
