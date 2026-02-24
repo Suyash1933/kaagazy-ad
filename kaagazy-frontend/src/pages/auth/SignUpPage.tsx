@@ -208,6 +208,7 @@ const SignUpPage: React.FC = () => {
             <input
               type="email"
               required
+              name="email"
               autoComplete="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
@@ -226,6 +227,8 @@ const SignUpPage: React.FC = () => {
             <input
               type="password"
               required
+              name="new-password"
+              autoComplete="new-password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
@@ -243,6 +246,8 @@ const SignUpPage: React.FC = () => {
             <input
               type="password"
               required
+              name="confirm-password"
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)}
               className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
