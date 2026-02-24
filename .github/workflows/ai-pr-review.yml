@@ -40,7 +40,7 @@ jobs:
 
           diff = open("pr_diff.txt").read()[:15000]  # truncate for context limit
 
-          client = anthropic.Anthropic(api_key=os.environ["KAAGAZY_PR_REVIEW_KEY"])
+          client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
 
           system_prompt = """You are an expert code reviewer who has relative experience as a Senior Software Engineer for a healthcare EMR system 
           built on AWS infrastructure (Lambda, RDS PostgreSQL, API Gateway, S3). 
