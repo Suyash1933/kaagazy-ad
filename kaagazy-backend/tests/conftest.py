@@ -60,7 +60,6 @@ def setup_db():
             first_name="Mock",
             last_name="User",
             role=UserRole.DOCTOR,
-            onboarding_status=OnboardingStatus.CLINIC_DETAILS_PENDING,
             is_active=True,
         )
         session.add(clinic_a)

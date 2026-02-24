@@ -5,25 +5,40 @@ from uuid import UUID
 import pytest
 from tests.conftest import MOCK_USER_ID
 
+# Pre-seeded clinic ID (matches conftest setup_db)
+_MOCK_CLINIC_ID = UUID("22222222-2222-2222-2222-222222222222")
+
 
 # ── Helper: ensure mock user exists with correct onboarding state ────────────
 
 
 def _reset_user(db_session, status="clinic_details_pending"):
-    """Reset mock user to specific status for onboarding flow tests."""
+    """Reset mock user (and its clinic) to the given onboarding status.
+
+    onboarding_status lives on the Clinic row, not on User.
+    For 'clinic_details_pending' the user has no clinic_id.
+    For all other statuses the user is linked to _MOCK_CLINIC_ID and that
+    clinic's onboarding_status is updated accordingly.
+    """
+    from app.modules.clinic.models import Clinic
     from app.modules.user.models import User
     from app.modules.user.schemas import OnboardingStatus
 
     user = db_session.query(User).filter(User.user_id == MOCK_USER_ID).first()
-    if user:
-        # Convert string status to Enum if needed
-        # status comes in as string from tests, e.g. "clinic_details_pending"
-        # OnboardingStatus(status) works if values match
-        user.onboarding_status = OnboardingStatus(status)
+    if not user:
+        return
+
+    if status == "clinic_details_pending":
         user.clinic_id = None
-        user.first_name = ""
-        user.last_name = ""
-        db_session.commit()
+    else:
+        user.clinic_id = _MOCK_CLINIC_ID
+        clinic = db_session.query(Clinic).filter(
+            Clinic.clinic_id == _MOCK_CLINIC_ID
+        ).first()
+        if clinic:
+            clinic.onboarding_status = OnboardingStatus(status)
+
+    db_session.commit()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -62,11 +77,11 @@ class TestOnboardingClinic:
         body = resp.json()
         assert body["data"]["name"] == "My Clinic"
 
-        # Verify status advanced
+        # Verify status advanced: clinic created → documents_pending
         status_resp = client.get("/api/v1/onboarding/status")
         assert (
             status_resp.json()["data"]["onboarding_status"]
-            == "email_verification_pending"
+            == "documents_pending"
         )
 
 
@@ -83,9 +98,9 @@ class TestOnboardingVerifyEmail:
         resp = client.post("/api/v1/onboarding/verify-email")
         assert resp.status_code == 200
 
-        # Verify status advanced
+        # Verify status advanced: email_verification_pending → completed
         status_resp = client.get("/api/v1/onboarding/status")
-        assert status_resp.json()["data"]["onboarding_status"] == "documents_pending"
+        assert status_resp.json()["data"]["onboarding_status"] == "completed"
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -115,5 +130,6 @@ class TestOnboardingDocuments:
         # It takes NO parameters. So basic POST works.
         assert resp.status_code == 200
 
+        # Verify status advanced: documents_pending → email_verification_pending
         status_resp = client.get("/api/v1/onboarding/status")
-        assert status_resp.json()["data"]["onboarding_status"] == "completed"
+        assert status_resp.json()["data"]["onboarding_status"] == "email_verification_pending"
