@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { OnboardingAPI } from "../../services/onboarding.service";
+import { OnboardingAPI, DocumentPresignedUrlSet, PresignedUrlEntry } from "../../services/onboarding.service";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -8,7 +8,7 @@ import { OnboardingAPI } from "../../services/onboarding.service";
 
 type DocumentId = "aadhar" | "medReg" | "medDegree" | "experience";
 
-type UploadStatus = "pending" | "uploading" | "uploaded" | "error";
+type UploadStatus = "pending" | "selected" | "uploading" | "uploaded" | "error";
 
 interface DocumentMeta {
   id: DocumentId;
@@ -276,6 +276,11 @@ const DocumentCard: React.FC<DocumentCardProps> = ({
                   Pending
                 </span>
               )}
+              {status === "selected" && (
+                <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-50 px-3 py-0.5 text-[10px] font-medium text-slate-600">
+                  Ready
+                </span>
+              )}
               {status === "uploading" && (
                 <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-0.5 text-[10px] font-medium text-blue-600">
                   Uploading...
@@ -304,6 +309,11 @@ const DocumentCard: React.FC<DocumentCardProps> = ({
             Pending
           </span>
         )}
+        {status === "selected" && (
+          <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-50 px-4 py-1 text-xs font-medium text-slate-600">
+            Ready
+          </span>
+        )}
         {status === "uploading" && (
           <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-4 py-1 text-xs font-medium text-blue-600">
             Uploading...
@@ -323,9 +333,9 @@ const DocumentCard: React.FC<DocumentCardProps> = ({
 
       {/* Bottom on mobile / Right on desktop: drop zone / file preview */}
       <div className="flex-shrink-0 w-full sm:w-auto">
-        {status === "uploaded" && uploadedFile ? (
+        {(status === "selected" || status === "uploaded") && uploadedFile ? (
           <div className="w-full sm:w-[200px] rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4 flex items-center gap-2">
-            <FileTextIcon className="w-5 h-5 text-slate-400 flex-shrink-0" />
+            <FileTextIcon className={`w-5 h-5 flex-shrink-0 ${status === "uploaded" ? "text-green-500" : "text-slate-400"}`} />
             <span className="text-xs text-slate-600 truncate flex-1">
               {uploadedFile.file.name}
             </span>
@@ -378,6 +388,28 @@ const DocumentCard: React.FC<DocumentCardProps> = ({
 };
 
 /* ------------------------------------------------------------------ */
+/*  S3 upload helper                                                   */
+/* ------------------------------------------------------------------ */
+
+function uploadToS3(url: string, file: File, onProgress: (p: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    });
+    xhr.addEventListener("load", () =>
+      xhr.status >= 200 && xhr.status < 300
+        ? resolve()
+        : reject(new Error(`S3 upload failed: ${xhr.status}`))
+    );
+    xhr.addEventListener("error", () => reject(new Error("Upload network error")));
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.send(file);
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /*  Main page component                                                */
 /* ------------------------------------------------------------------ */
 
@@ -387,16 +419,16 @@ const DocumentUploadPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  /* Derived counts */
+  /* Derived counts — "selected" counts the same as "uploaded" for readiness */
   const uploadedCount = Object.values(files).filter(
-    (f) => f.status === "uploaded"
+    (f) => f.status === "uploaded" || f.status === "selected"
   ).length;
   const requiredDocs = DOCUMENTS.filter((d) => d.required);
   const missingRequired = requiredDocs.filter(
-    (d) => files[d.id]?.status !== "uploaded"
+    (d) => files[d.id]?.status !== "uploaded" && files[d.id]?.status !== "selected"
   ).length;
   const totalRemaining = DOCUMENTS.filter(
-    (d) => files[d.id]?.status !== "uploaded"
+    (d) => files[d.id]?.status !== "uploaded" && files[d.id]?.status !== "selected"
   ).length;
 
   /* Handlers */
@@ -413,19 +445,10 @@ const DocumentUploadPage: React.FC = () => {
         return;
       }
 
-      // Simulate upload with progress
       setFiles((prev) => ({
         ...prev,
-        [docId]: { file, status: "uploading", progress: 0 },
+        [docId]: { file, status: "selected", progress: 0 },
       }));
-
-      // Simulated upload delay
-      setTimeout(() => {
-        setFiles((prev) => ({
-          ...prev,
-          [docId]: { file, status: "uploaded", progress: 100 },
-        }));
-      }, 1200);
     },
     []
   );
@@ -447,6 +470,13 @@ const DocumentUploadPage: React.FC = () => {
     alert("Draft saved successfully.");
   };
 
+  const DOC_FIELD_MAP: Record<DocumentId, keyof DocumentPresignedUrlSet> = {
+    aadhar: "doc_aadhar",
+    medReg: "doc_medical_registration",
+    medDegree: "doc_medical_degree",
+    experience: "doc_experience",
+  };
+
   const handleSubmit = async () => {
     setError(null);
 
@@ -459,7 +489,38 @@ const DocumentUploadPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      await OnboardingAPI.submitDocuments();
+      const urlSet = await OnboardingAPI.getPresignedUrls();
+      const uploadedKeys: Record<string, string> = {};
+
+      if (urlSet.s3_enabled) {
+        await Promise.all(
+          (Object.entries(files) as [DocumentId, UploadedFile][]).map(async ([docId, f]) => {
+            const fieldName = DOC_FIELD_MAP[docId];
+            const entry = urlSet[fieldName] as PresignedUrlEntry;
+            if (!entry?.upload_url) return;
+
+            setFiles((prev) => ({
+              ...prev,
+              [docId]: { ...prev[docId], status: "uploading", progress: 0 },
+            }));
+
+            await uploadToS3(entry.upload_url, f.file, (p) =>
+              setFiles((prev) => ({
+                ...prev,
+                [docId]: { ...prev[docId], progress: p },
+              }))
+            );
+
+            setFiles((prev) => ({
+              ...prev,
+              [docId]: { ...prev[docId], status: "uploaded", progress: 100 },
+            }));
+            uploadedKeys[fieldName as string] = entry.s3_key;
+          })
+        );
+      }
+
+      await OnboardingAPI.submitDocuments(uploadedKeys);
       navigate("/onboarding/email-verification", { replace: true });
     } catch (err: any) {
       setError(err?.message || "Submission failed. Please try again.");

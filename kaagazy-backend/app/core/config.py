@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     # Auth toggle — set to true to enable real Cognito JWT verification
     AUTH_ENABLED: bool = False
 
+    # S3 Configuration
+    S3_ENABLED: bool = False                            # Set True in prod
+    S3_BUCKET_NAME: str = "kaagazy-documents-bucket"   # Must exist in ap-south-1
+    S3_REGION: str = "ap-south-1"                      # S3 bucket region (may differ from Cognito region)
+
     # CORS — origins allowed to call the API
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
 

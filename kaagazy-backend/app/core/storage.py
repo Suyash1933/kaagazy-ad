@@ -1,0 +1,43 @@
+from uuid import UUID, uuid4
+
+import boto3
+
+from app.core.config import settings
+
+
+class StorageService:
+    DOC_FIELDS = ["doc_aadhar", "doc_medical_registration", "doc_medical_degree", "doc_experience"]
+    DOC_NAMES  = ["aadhar",     "medical_registration",     "medical_degree",     "experience"]
+    PRESIGNED_EXPIRY = 900  # 15 min
+
+    def _s3(self):
+        kwargs: dict = {"region_name": settings.S3_REGION}
+        if settings.AWS_ACCESS_KEY_ID and settings.AWS_SECRET_ACCESS_KEY:
+            kwargs["aws_access_key_id"] = settings.AWS_ACCESS_KEY_ID
+            kwargs["aws_secret_access_key"] = settings.AWS_SECRET_ACCESS_KEY
+        return boto3.client("s3", **kwargs)
+
+    def generate_presigned_urls(self, clinic_id: UUID) -> dict:
+        result = {}
+        for field, name in zip(self.DOC_FIELDS, self.DOC_NAMES):
+            s3_key = f"clinics/{clinic_id}/{name}_{uuid4().hex}"
+            url = (
+                self._s3().generate_presigned_url(
+                    "put_object",
+                    Params={"Bucket": settings.S3_BUCKET_NAME, "Key": s3_key},
+                    ExpiresIn=self.PRESIGNED_EXPIRY,
+                )
+                if settings.S3_ENABLED else None
+            )
+            result[field] = {"upload_url": url, "s3_key": s3_key}
+        return result
+
+    def build_permanent_url(self, s3_key: str) -> str:
+        return f"https://{settings.S3_BUCKET_NAME}.s3.{settings.S3_REGION}.amazonaws.com/{s3_key}"
+
+    def build_dummy_urls(self, clinic_id: UUID) -> dict:
+        base = f"https://{settings.S3_BUCKET_NAME}.s3.{settings.S3_REGION}.amazonaws.com/dummy/{clinic_id}"
+        return {f"{f}_url": f"{base}/{n}.pdf" for f, n in zip(self.DOC_FIELDS, self.DOC_NAMES)}
+
+
+storage_service = StorageService()

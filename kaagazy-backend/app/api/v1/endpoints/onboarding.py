@@ -3,7 +3,7 @@ from typing import Any, List
 
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,16 @@ from app.api.deps import CurrentUser, get_current_user
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
-from app.modules.clinic.schemas import ClinicCreate, ClinicResponse, ClinicUpdate
+from app.core.storage import storage_service
+from app.modules.clinic.schemas import (
+    ClinicCreate,
+    ClinicDocumentUrls,
+    ClinicResponse,
+    ClinicUpdate,
+    DocumentConfirmRequest,
+    DocumentPresignedUrlSet,
+    PresignedUrlEntry,
+)
 from app.modules.clinic.services import clinic_service
 from app.modules.user.schemas import (
     OnboardingProfileCreate,
@@ -259,17 +268,53 @@ def update_clinic(
     return BaseAPIResponse(success=True, data=clinic)
 
 
+@router.get(
+    "/onboarding/documents/presigned-urls",
+    response_model=BaseAPIResponse[DocumentPresignedUrlSet],
+)
+def get_document_presigned_urls(
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    """
+    Return presigned S3 PUT URLs for each document type.
+    When S3_ENABLED=False, upload_url is None — frontend skips the PUT and calls
+    POST /onboarding/documents directly with an empty uploaded_keys dict.
+    """
+    user = user_service.get_or_create_user(
+        db, current_user.user_id, current_user.email, current_user.role
+    )
+    if not user.clinic_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Complete clinic details first.",
+        )
+    urls = storage_service.generate_presigned_urls(user.clinic_id)
+    return BaseAPIResponse(
+        success=True,
+        data=DocumentPresignedUrlSet(
+            doc_aadhar=PresignedUrlEntry(**urls["doc_aadhar"]),
+            doc_medical_registration=PresignedUrlEntry(**urls["doc_medical_registration"]),
+            doc_medical_degree=PresignedUrlEntry(**urls["doc_medical_degree"]),
+            doc_experience=PresignedUrlEntry(**urls["doc_experience"]),
+            s3_enabled=settings.S3_ENABLED,
+        ),
+    )
+
+
 @router.post(
     "/onboarding/documents",
     response_model=BaseAPIResponse[Any],
 )
 def upload_documents(
+    confirm: DocumentConfirmRequest = Body(default_factory=DocumentConfirmRequest),
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
     """
-    Mark documents as submitted and advance onboarding.
-    Stores dummy S3 URLs on the clinic record until real S3 upload is wired up.
+    Confirm document upload and advance onboarding.
+    When S3_ENABLED=True, builds permanent S3 URLs from the uploaded_keys provided
+    by the frontend. When S3_ENABLED=False, saves dummy URLs.
     Advances clinic onboarding_status: DOCUMENTS_PENDING -> EMAIL_VERIFICATION_PENDING.
     """
     user = user_service.get_or_create_user(
@@ -282,10 +327,16 @@ def upload_documents(
             detail="Complete clinic details before uploading documents.",
         )
 
-    # Store dummy S3 URLs — replace with real upload logic when S3 is available.
-    dummy_urls = clinic_service.build_dummy_urls(user.clinic_id)
-    clinic_service.save_document_urls(db, user.clinic_id, dummy_urls)
+    if settings.S3_ENABLED and confirm.uploaded_keys:
+        doc_urls = ClinicDocumentUrls(**{
+            f"{field}_url": storage_service.build_permanent_url(key)
+            for field, key in confirm.uploaded_keys.items()
+            if field in storage_service.DOC_FIELDS
+        })
+    else:
+        doc_urls = ClinicDocumentUrls(**storage_service.build_dummy_urls(user.clinic_id))
 
+    clinic_service.save_document_urls(db, user.clinic_id, doc_urls)
     clinic_service.update_onboarding_status(
         db, user.clinic_id, OnboardingStatus.EMAIL_VERIFICATION_PENDING
     )

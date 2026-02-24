@@ -92,6 +92,19 @@ export interface DocumentData {
   file_path: string;
 }
 
+export interface PresignedUrlEntry {
+  upload_url: string | null;  // null = dev mode, skip actual upload
+  s3_key: string;
+}
+
+export interface DocumentPresignedUrlSet {
+  doc_aadhar: PresignedUrlEntry;
+  doc_medical_registration: PresignedUrlEntry;
+  doc_medical_degree: PresignedUrlEntry;
+  doc_experience: PresignedUrlEntry;
+  s3_enabled: boolean;
+}
+
 export const OnboardingAPI = {
   setRole(role: string): Promise<{ message: string }> {
     return apiRequest<{ message: string }>("/auth/role", {
@@ -136,9 +149,14 @@ export const OnboardingAPI = {
     });
   },
 
-  submitDocuments(): Promise<{ message: string }> {
+  getPresignedUrls(): Promise<DocumentPresignedUrlSet> {
+    return apiRequest<DocumentPresignedUrlSet>("/onboarding/documents/presigned-urls");
+  },
+
+  submitDocuments(uploadedKeys: Record<string, string> = {}): Promise<{ message: string }> {
     return apiRequest<{ message: string }>("/onboarding/documents", {
       method: "POST",
+      body: JSON.stringify({ uploaded_keys: uploadedKeys }),
     });
   },
 
@@ -146,20 +164,6 @@ export const OnboardingAPI = {
     return apiRequest<OnboardingStatusData>("/onboarding/verify-email", {
       method: "POST",
       body: JSON.stringify({}),
-    });
-  },
-
-  uploadDocument(
-    documentType: string,
-    file: File
-  ): Promise<DocumentData> {
-    const formData = new FormData();
-    formData.append("document_type", documentType);
-    formData.append("file", file);
-
-    return apiRequest<DocumentData>("/onboarding/documents", {
-      method: "POST",
-      body: formData,
     });
   },
 

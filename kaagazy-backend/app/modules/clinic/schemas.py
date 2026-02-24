@@ -39,6 +39,24 @@ class ClinicDocumentUrls(BaseModel):
     doc_experience_url: Optional[str] = None
 
 
+class PresignedUrlEntry(BaseModel):
+    upload_url: Optional[str] = None   # None = dev mode, skip actual upload
+    s3_key: str
+
+
+class DocumentPresignedUrlSet(BaseModel):
+    doc_aadhar: PresignedUrlEntry
+    doc_medical_registration: PresignedUrlEntry
+    doc_medical_degree: PresignedUrlEntry
+    doc_experience: PresignedUrlEntry
+    s3_enabled: bool
+
+
+class DocumentConfirmRequest(BaseModel):
+    # Maps field name (e.g. "doc_aadhar") to the s3_key that was uploaded
+    uploaded_keys: dict[str, str] = Field(default_factory=dict)
+
+
 class ClinicResponse(BaseModel):
     clinic_id: UUID
     name: str

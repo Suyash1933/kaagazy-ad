@@ -8,9 +8,6 @@ from app.modules.clinic.schemas import ClinicCreate, ClinicDocumentUrls, ClinicU
 from app.modules.user.models import User
 from app.modules.user.schemas import OnboardingStatus
 
-# Dummy S3 base URL — replace with real S3 upload logic once AWS access is available.
-_DUMMY_S3_BASE = "https://kaagazy-documents-bucket.s3.ap-south-1.amazonaws.com/dummy"
-
 
 class ClinicService:
     def get_clinic_by_user(self, db: Session, user_id: UUID) -> Clinic | None:
@@ -102,20 +99,6 @@ class ClinicService:
         db.commit()
         db.refresh(clinic)
         return clinic
-
-    def build_dummy_urls(self, clinic_id: UUID) -> ClinicDocumentUrls:
-        """
-        Generate placeholder S3 URLs for each document type.
-        Replace this method body with real S3 pre-signed URL generation
-        once AWS access is available.
-        """
-        base = f"{_DUMMY_S3_BASE}/{clinic_id}"
-        return ClinicDocumentUrls(
-            doc_aadhar_url=f"{base}/aadhar.pdf",
-            doc_medical_registration_url=f"{base}/medical_registration.pdf",
-            doc_medical_degree_url=f"{base}/medical_degree.pdf",
-            doc_experience_url=f"{base}/experience.pdf",
-        )
 
 
 clinic_service = ClinicService()
