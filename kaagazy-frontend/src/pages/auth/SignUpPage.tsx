@@ -184,13 +184,16 @@ const SignUpPage: React.FC = () => {
       <form onSubmit={handleSubmitSignUp} className="space-y-4">
         {/* Full name */}
         <div>
-          <label className="block text-sm font-medium text-slate-600">
+          <label htmlFor="full-name" className="block text-sm font-medium text-slate-600">
             Full name
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="full-name"
               type="text"
               required
+              name="name"
+              autoComplete="name"
               value={fullName}
               onChange={e => setFullName(e.target.value)}
               className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
@@ -201,11 +204,12 @@ const SignUpPage: React.FC = () => {
 
         {/* Email */}
         <div>
-          <label className="block text-sm font-medium text-slate-600">
+          <label htmlFor="email" className="block text-sm font-medium text-slate-600">
             Email
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="email"
               type="email"
               required
               name="email"
@@ -220,11 +224,12 @@ const SignUpPage: React.FC = () => {
 
         {/* Password */}
         <div>
-          <label className="block text-sm font-medium text-slate-600">
+          <label htmlFor="new-password" className="block text-sm font-medium text-slate-600">
             Password
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="new-password"
               type="password"
               required
               name="new-password"
@@ -239,11 +244,12 @@ const SignUpPage: React.FC = () => {
 
         {/* Confirm password */}
         <div>
-          <label className="block text-sm font-medium text-slate-600">
+          <label htmlFor="confirm-password" className="block text-sm font-medium text-slate-600">
             Confirm password
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="confirm-password"
               type="password"
               required
               name="confirm-password"

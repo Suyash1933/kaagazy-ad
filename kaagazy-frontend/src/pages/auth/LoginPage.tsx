@@ -160,11 +160,12 @@ const LoginPage: React.FC = () => {
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Email */}
         <div>
-          <label className="block text-sm font-medium text-slate-600">
+          <label htmlFor="email" className="block text-sm font-medium text-slate-600">
             Email
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="email"
               type="email"
               required
               name="email"
@@ -179,11 +180,12 @@ const LoginPage: React.FC = () => {
 
         {/* Password */}
         <div>
-          <label className="block text-sm font-medium text-slate-600">
+          <label htmlFor="password" className="block text-sm font-medium text-slate-600">
             Password
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="password"
               type="password"
               required
               name="password"
