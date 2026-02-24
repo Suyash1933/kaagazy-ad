@@ -78,45 +78,28 @@ class RequestLoggingMiddleware:
 def _apply_migrations() -> None:
     """
     Apply incremental schema changes that SQLAlchemy's create_all cannot handle
-    (adding/removing columns on already-existing tables).
+    (adding/removing columns, type changes on already-existing tables).
     Every statement uses IF EXISTS / IF NOT EXISTS so it is safe to run on
     every startup — it becomes a no-op once the schema is up to date.
+
+    Order matters:
+      1. Add missing columns first (so later steps can safely reference them).
+      2. Convert native enum columns → VARCHAR before touching their data
+         (PostgreSQL won't let you assign text back to an enum column directly).
+      3. Data fixes on the now-VARCHAR columns (no cast gymnastics needed).
+      4. Drop the old PostgreSQL enum types (no columns reference them anymore).
     """
-    # ── Step 1: Ensure enum types have all required values ─────────────────
-    # ALTER TYPE ADD VALUE cannot run inside a transaction block on PostgreSQL,
-    # so we use a dedicated AUTOCOMMIT connection.
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        # onboarding_status_enum — lowercase values that match the Python enum
-        for val in (
-            "clinic_details_pending",
-            "documents_pending",
-            "email_verification_pending",
-            "completed",
-        ):
-            conn.execute(text(
-                f"ALTER TYPE onboarding_status_enum ADD VALUE IF NOT EXISTS '{val}'"
-            ))
-
-        # user_role — SQLAlchemy originally created this enum with uppercase
-        # member NAMES (DOCTOR, ADMIN, RECEPTIONIST) instead of the title-case
-        # VALUES (Doctor, Admin, Receptionist) that the Python code now stores.
-        # Add the correct title-case values so new rows can be inserted.
-        for val in ("Doctor", "Receptionist", "Admin"):
-            conn.execute(text(
-                f"ALTER TYPE user_role ADD VALUE IF NOT EXISTS '{val}'"
-            ))
-
-    # ── Step 2: Column and data fixes (inside a transaction) ───────────────
     with engine.begin() as conn:
-        # onboarding_status moved to clinics; drop it from users if present.
+        # ── Step 1: Structural column additions ─────────────────────────────
+        # Drop onboarding_status from users (moved to clinics).
         conn.execute(text(
             "ALTER TABLE users DROP COLUMN IF EXISTS onboarding_status"
         ))
 
-        # onboarding_status now lives on clinics.
+        # onboarding_status on clinics — stored as VARCHAR, not a native PG enum.
         conn.execute(text("""
             ALTER TABLE clinics
-                ADD COLUMN IF NOT EXISTS onboarding_status onboarding_status_enum
+                ADD COLUMN IF NOT EXISTS onboarding_status VARCHAR
                     NOT NULL DEFAULT 'documents_pending'
         """))
 
@@ -134,36 +117,65 @@ def _apply_migrations() -> None:
             "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_experience_url VARCHAR(500)"
         ))
 
-        # ── Data fixes: uppercase enum values → values the Python code expects ──
+        # ── Step 2: Convert native PostgreSQL enum columns → VARCHAR ────────
+        # Models now use native_enum=False so SQLAlchemy validates enums in
+        # Python rather than relying on PG's native enum type. This eliminates
+        # a reflection bug: create_all reflects the old PG enum labels and caches
+        # them in _object_lookup, making new title-case values unreadable even
+        # after ALTER TYPE ADD VALUE succeeds.
+        #
+        # Casting any enum value to VARCHAR is always valid in PostgreSQL, and
+        # casting VARCHAR to VARCHAR is a no-op — so both statements are idempotent.
+        conn.execute(text(
+            "ALTER TABLE users ALTER COLUMN role TYPE VARCHAR USING role::VARCHAR"
+        ))
+        conn.execute(text("""
+            ALTER TABLE clinics
+                ALTER COLUMN onboarding_status TYPE VARCHAR
+                USING onboarding_status::VARCHAR
+        """))
 
-        # Fix users.role: DOCTOR/ADMIN/RECEPTIONIST → Doctor/Admin/Receptionist
+        # ── Step 3: Data fixes ───────────────────────────────────────────────
+        # Columns are VARCHAR now — plain string comparison, no enum casts.
+
+        # users.role: old uppercase names → title-case values Python expects.
         conn.execute(text("""
             UPDATE users
-            SET role = CASE role::text
+            SET role = CASE role
                 WHEN 'ADMIN'        THEN 'Admin'
                 WHEN 'DOCTOR'       THEN 'Doctor'
                 WHEN 'RECEPTIONIST' THEN 'Receptionist'
-                ELSE role::text
-            END::user_role
-            WHERE role::text IN ('ADMIN', 'DOCTOR', 'RECEPTIONIST')
+                ELSE role
+            END
+            WHERE role IN ('ADMIN', 'DOCTOR', 'RECEPTIONIST')
         """))
 
-        # Fix clinics.onboarding_status: uppercase names → lowercase Python values
+        # clinics.onboarding_status: old names → current lowercase values.
         conn.execute(text("""
             UPDATE clinics
-            SET onboarding_status = CASE onboarding_status::text
+            SET onboarding_status = CASE onboarding_status
                 WHEN 'PROFILE_PENDING'            THEN 'clinic_details_pending'
                 WHEN 'CLINIC_DETAILS_PENDING'     THEN 'clinic_details_pending'
                 WHEN 'DOCUMENTS_PENDING'          THEN 'documents_pending'
                 WHEN 'EMAIL_VERIFICATION_PENDING' THEN 'email_verification_pending'
                 WHEN 'COMPLETED'                  THEN 'completed'
-                ELSE onboarding_status::text
-            END::onboarding_status_enum
-            WHERE onboarding_status::text IN (
+                ELSE onboarding_status
+            END
+            WHERE onboarding_status IN (
                 'PROFILE_PENDING', 'CLINIC_DETAILS_PENDING', 'DOCUMENTS_PENDING',
                 'EMAIL_VERIFICATION_PENDING', 'COMPLETED'
             )
         """))
+
+        # ── Step 4: Drop now-unused PostgreSQL enum types ───────────────────
+        # Columns were converted to VARCHAR in step 2, but column DEFAULTs can
+        # still hold a reference to the old enum type. Reset them to plain string
+        # literals first, then the DROP has no remaining dependents.
+        conn.execute(text(
+            "ALTER TABLE clinics ALTER COLUMN onboarding_status SET DEFAULT 'documents_pending'"
+        ))
+        conn.execute(text("DROP TYPE IF EXISTS user_role"))
+        conn.execute(text("DROP TYPE IF EXISTS onboarding_status_enum"))
 
     logger.info("Schema migrations applied")
 

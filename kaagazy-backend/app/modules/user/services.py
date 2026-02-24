@@ -35,7 +35,7 @@ class UserService:
         return user
 
     def update_profile(self, db: Session, user: User, profile_in) -> User:
-        for field, value in profile_in.dict(exclude_unset=True).items():
+        for field, value in profile_in.model_dump(exclude_unset=True).items():
             setattr(user, field, value)
 
         db.commit()

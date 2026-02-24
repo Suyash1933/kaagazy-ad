@@ -20,7 +20,10 @@ class User(Base):
 
     first_name = Column(String, nullable=False)
     last_name = Column(String, nullable=False)
-    role = Column(SAEnum(UserRole, name="user_role"), nullable=False)
+    role = Column(
+        SAEnum(UserRole, native_enum=False, values_callable=lambda e: [m.value for m in e]),
+        nullable=False,
+    )
 
     is_active = Column(Boolean, default=True)
     is_superuser = Column(Boolean, default=False)

@@ -27,7 +27,7 @@ class Clinic(Base):
 
     # Onboarding state — owned by the clinic, not the user
     onboarding_status = Column(
-        SAEnum(OnboardingStatus, name="onboarding_status_enum"),
+        SAEnum(OnboardingStatus, native_enum=False, values_callable=lambda e: [m.value for m in e]),
         nullable=False,
         default=OnboardingStatus.DOCUMENTS_PENDING,
     )

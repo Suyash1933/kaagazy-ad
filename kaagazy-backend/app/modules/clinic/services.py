@@ -35,10 +35,7 @@ class ClinicService:
             )
 
         clinic = Clinic(
-            name=clinic_in.name,
-            location=clinic_in.location,
-            company_size=clinic_in.company_size,
-            website=clinic_in.website,
+            **clinic_in.model_dump(exclude_none=True),
             created_by=created_by,
             onboarding_status=OnboardingStatus.DOCUMENTS_PENDING,
         )
