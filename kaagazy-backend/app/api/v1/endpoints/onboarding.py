@@ -1,13 +1,12 @@
 import logging
-from typing import Any, List
+from typing import Any, List, Literal
 
-import boto3
-from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_current_user
+from app.core.auth import get_cognito_client
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
@@ -33,11 +32,9 @@ from app.modules.user.services import user_service
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-_VALID_ROLES = {"Admin", "Doctor", "Receptionist"}
-
 
 class SetRoleRequest(BaseModel):
-    role: str
+    role: Literal["Admin", "Doctor", "Receptionist"]
 
 
 @router.post("/auth/role", response_model=BaseAPIResponse[Any])
@@ -52,22 +49,9 @@ def set_role(
     the backend uses server-side AWS credentials so the user's access token
     scope doesn't matter.
     """
-    if body.role not in _VALID_ROLES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid role '{body.role}'. Must be one of {sorted(_VALID_ROLES)}.",
-        )
-
     # ── 1. Try to update Cognito custom:role (best-effort — needs IAM creds) ──
     try:
-        cognito_region = settings.AWS_COGNITO_REGION or settings.AWS_REGION
-        kwargs: dict = {"region_name": cognito_region}
-        if settings.AWS_ACCESS_KEY_ID and settings.AWS_SECRET_ACCESS_KEY:
-            kwargs["aws_access_key_id"] = settings.AWS_ACCESS_KEY_ID
-            kwargs["aws_secret_access_key"] = settings.AWS_SECRET_ACCESS_KEY
-
-        cognito = boto3.client("cognito-idp", **kwargs)
-        cognito.admin_update_user_attributes(
+        get_cognito_client().admin_update_user_attributes(
             UserPoolId=settings.AWS_COGNITO_USER_POOL_ID,
             Username=str(current_user.user_id),
             UserAttributes=[{"Name": "custom:role", "Value": body.role}],
@@ -83,13 +67,11 @@ def set_role(
 
     # ── 2. Persist role in the users table (authoritative) ─────────────────
     try:
-        user = user_service.get_or_create_user(
+        user_service.get_or_create_user(
             db, current_user.user_id, current_user.email, body.role
         )
         role_enum = UserRole(body.role)
-        if user.role != role_enum:
-            user.role = role_enum
-            db.commit()
+        user_service.update_role(db, current_user.user_id, role_enum)
     except Exception as exc:
         logger.error(
             "Failed to persist role in DB for user %s: %s",
@@ -167,7 +149,7 @@ def get_onboarding_status(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to determine onboarding status: {exc}",
+            detail="An internal error occurred. Please try again.",
         )
 
     return BaseAPIResponse(
@@ -246,7 +228,7 @@ def save_clinic(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to save clinic: {exc}",
+            detail="An internal error occurred. Please try again.",
         )
     return BaseAPIResponse(success=True, data=clinic)
 

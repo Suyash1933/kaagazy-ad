@@ -182,6 +182,10 @@ def _apply_migrations() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Guard: AUTH_ENABLED must be True in production
+    if not settings.AUTH_ENABLED and settings.ENVIRONMENT == "production":
+        raise RuntimeError("AUTH_ENABLED must be True in production — refusing to start.")
+
     # 1. Create any brand-new tables (no-op for tables that already exist).
     Base.metadata.create_all(bind=engine)
     # 2. Apply column-level changes to existing tables.

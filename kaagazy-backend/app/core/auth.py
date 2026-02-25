@@ -5,12 +5,29 @@ import time
 import urllib.request
 from uuid import UUID
 
+import boto3
 from fastapi import HTTPException
 from jose import jwk, jwt, JWTError
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+# Module-level Cognito admin client (lazy-loaded singleton)
+_cognito_client = None
+
+
+def get_cognito_client():
+    """Return a cached boto3 Cognito IDP admin client."""
+    global _cognito_client
+    if _cognito_client is None:
+        kwargs: dict = {"region_name": settings.AWS_COGNITO_REGION or settings.AWS_REGION}
+        if settings.AWS_ACCESS_KEY_ID and settings.AWS_SECRET_ACCESS_KEY:
+            kwargs["aws_access_key_id"] = settings.AWS_ACCESS_KEY_ID
+            kwargs["aws_secret_access_key"] = settings.AWS_SECRET_ACCESS_KEY
+        _cognito_client = boto3.client("cognito-idp", **kwargs)
+    return _cognito_client
+
 
 # Module-level JWKS cache
 _jwks_cache: dict = {}

@@ -3,6 +3,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Kaagazy EMR API"
+    ENVIRONMENT: str = "development"  # Set to "production" in prod
 
     # Database Configuration
     # Use postgresql+psycopg2 explicitly or just postgresql (SQLAlchemy defaults to psycopg2)

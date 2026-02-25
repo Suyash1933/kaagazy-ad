@@ -42,6 +42,14 @@ class UserService:
         db.refresh(user)
         return user
 
+    def update_role(self, db: Session, user_id: UUID, role: UserRole) -> User | None:
+        user = db.query(User).filter(User.user_id == user_id).first()
+        if user and user.role != role:
+            user.role = role
+            db.commit()
+            db.refresh(user)
+        return user
+
     def get_user(self, db: Session, user_id: UUID) -> User | None:
         return db.query(User).filter(User.user_id == user_id).first()
 
