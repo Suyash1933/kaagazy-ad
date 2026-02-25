@@ -1,6 +1,6 @@
 """Exhaustive unit/integration tests for the Patient CRUD service layer."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import pytest
@@ -193,11 +193,11 @@ class TestPatientServiceCreate:
         assert patient.company == "City Hospital"
 
     def test_create_patient_sets_timestamps(self, db_session, patient_create_data):
-        before = datetime.now()
+        before = datetime.now(timezone.utc)
         patient = patient_service.create_patient(
             db=db_session, patient_in=patient_create_data, created_by=MOCK_USER_ID
         )
-        after = datetime.now()
+        after = datetime.now(timezone.utc)
         assert before <= patient.created_at <= after
         assert before <= patient.updated_at <= after
 
@@ -1275,11 +1275,7 @@ class TestDatabasePersistence:
         )
         assert len(db_ecs) == 1
 
-        db_allergies = (
-            db_session.query(Allergy)
-            .filter(Allergy.patient_id == pid)
-            .all()
-        )
+        db_allergies = db_session.query(Allergy).filter(Allergy.patient_id == pid).all()
         assert len(db_allergies) == 1
         assert db_allergies[0].allergen == "Peanuts"
 
