@@ -1,4 +1,5 @@
 [flake8]
 max-line-length = 100
+max-complexity = 10
 exclude = .git,__pycache__,.venv,venv,migrations,alembic
-ignore = E501,W503
+ignore = E203,E266,W503

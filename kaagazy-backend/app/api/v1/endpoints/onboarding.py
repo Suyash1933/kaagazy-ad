@@ -3,6 +3,7 @@ from typing import Any, List, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_current_user
@@ -62,7 +63,7 @@ def set_role(
             "Could not update Cognito custom:role for user %s (IAM credentials "
             "may not be configured): %s",
             current_user.user_id,
-            exc,
+            type(exc).__name__,
         )
 
     # ── 2. Persist role in the users table (authoritative) ─────────────────
@@ -76,7 +77,7 @@ def set_role(
         logger.error(
             "Failed to persist role in DB for user %s: %s",
             current_user.user_id,
-            exc,
+            type(exc).__name__,
             exc_info=True,
         )
         raise HTTPException(
@@ -219,11 +220,16 @@ def save_clinic(
         )
     except HTTPException:
         raise
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A clinic already exists for this account.",
+        )
     except Exception as exc:
         logger.error(
             "Failed to create clinic for user %s: %s",
             current_user.user_id,
-            exc,
+            type(exc).__name__,
             exc_info=True,
         )
         raise HTTPException(

@@ -31,6 +31,8 @@ async def get_current_user(
     When AUTH_ENABLED is False, returns a mock CurrentUser for development.
     """
     if not settings.AUTH_ENABLED:
+        if settings.ENVIRONMENT == "production":
+            raise RuntimeError("AUTH_ENABLED cannot be False in production")
         user = CurrentUser(user_id=MOCK_USER_ID, email=MOCK_EMAIL, role=MOCK_ROLE)
     elif not credentials:
         raise HTTPException(status_code=401, detail="Missing authorization header")
