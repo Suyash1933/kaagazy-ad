@@ -1,8 +1,8 @@
 // src/components/RequireAuth.tsx
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { getCurrentUser } from "aws-amplify/auth";
-import { OnboardingAPI } from "../services/onboarding.service";
+import { getCurrentUser, signOut } from "aws-amplify/auth";
+import { OnboardingAPI, OnboardingApiError } from "../services/onboarding.service";
 
 /**
  * Ordered list of onboarding steps.
@@ -33,19 +33,28 @@ const RequireAuth: React.FC = () => {
   const location = useLocation();
 
   const [authorized, setAuthorized] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  /**
+   * Gate flag (ref, not state) to prevent concurrent checks when navigate()
+   * inside the effect causes a re-render before the current check finishes.
+   */
+  const checkingRef = useRef(false);
 
   useEffect(() => {
+    if (checkingRef.current) return;
+
     let cancelled = false;
+    checkingRef.current = true;
     setAuthorized(false);
+    setAuthError(null);
 
     const check = async () => {
       // Step 1: Verify the user is authenticated.
       try {
         await getCurrentUser();
       } catch {
-        if (!cancelled) {
-          navigate("/login", { replace: true });
-        }
+        checkingRef.current = false;
+        if (!cancelled) navigate("/login", { replace: true });
         return;
       }
 
@@ -53,24 +62,60 @@ const RequireAuth: React.FC = () => {
       try {
         const { role } = await OnboardingAPI.getMe();
         if (!role) {
+          checkingRef.current = false;
           if (!cancelled) navigate("/auth/role", { replace: true });
           return;
         }
-      } catch {
-        if (!cancelled) navigate("/auth/role", { replace: true });
+      } catch (err) {
+        checkingRef.current = false;
+        if (cancelled) return;
+        const status = err instanceof OnboardingApiError ? err.statusCode : 0;
+        if (status === 401 || status === 403 || status === 404) {
+          // 401/403: token invalid or forbidden; 404: user not yet in DB.
+          // Both cases mean we can't confirm a role — send to role selection.
+          navigate("/auth/role", { replace: true });
+        } else {
+          // Network failure or 5xx — do not silently redirect. Surfacing this
+          // prevents a transient server error from resetting the user's role.
+          console.error("RequireAuth: getMe() failed", err);
+          setAuthError(
+            "Unable to reach the server. Please check your connection and try again."
+          );
+        }
         return;
       }
 
+      // Step 3: Fetch the user's onboarding status.
       let onboardingStatus: string;
       try {
         const { onboarding_status } = await OnboardingAPI.getStatus();
         onboardingStatus = onboarding_status;
-      } catch {
-        // User not yet in DB — start from the first onboarding step.
-        onboardingStatus = "clinic_details_pending";
+      } catch (err) {
+        if (cancelled) {
+          checkingRef.current = false;
+          return;
+        }
+        const status = err instanceof OnboardingApiError ? err.statusCode : 0;
+        if (status === 404) {
+          // User not yet in DB — start from the first onboarding step.
+          onboardingStatus = "clinic_details_pending";
+        } else {
+          // Network failure or 5xx — do not silently fall back to
+          // clinic_details_pending, as that would reset onboarding progress in
+          // the UI for users who have already completed earlier steps.
+          console.error("RequireAuth: getStatus() failed", err);
+          checkingRef.current = false;
+          setAuthError(
+            "Unable to load your session. Please try again or log out and back in."
+          );
+          return;
+        }
       }
 
-      if (cancelled) return;
+      if (cancelled) {
+        checkingRef.current = false;
+        return;
+      }
 
       const isOnboardingRoute = location.pathname.startsWith("/onboarding");
 
@@ -78,9 +123,11 @@ const RequireAuth: React.FC = () => {
       if (onboardingStatus === "completed") {
         if (isOnboardingRoute) {
           navigate("/dashboard", { replace: true });
+          checkingRef.current = false;
           return;
         }
         setAuthorized(true);
+        checkingRef.current = false;
         return;
       }
 
@@ -89,6 +136,7 @@ const RequireAuth: React.FC = () => {
         const pendingRoute =
           STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
         navigate(pendingRoute, { replace: true });
+        checkingRef.current = false;
         return;
       }
 
@@ -107,20 +155,53 @@ const RequireAuth: React.FC = () => {
           const pendingRoute =
             STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
           navigate(pendingRoute, { replace: true });
+          checkingRef.current = false;
           return;
         }
       }
 
       // Authenticated, onboarding in progress, on a valid step — allow.
       setAuthorized(true);
+      checkingRef.current = false;
     };
 
     check();
 
     return () => {
       cancelled = true;
+      checkingRef.current = false;
     };
   }, [location.pathname, navigate]);
+
+  if (authError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F5F5F7]">
+        <div className="max-w-sm w-full mx-4 rounded-2xl bg-white shadow-sm border border-slate-200 p-8 text-center space-y-4">
+          <p className="text-sm text-slate-600">{authError}</p>
+          <div className="flex gap-3 justify-center">
+            <button
+              onClick={() => {
+                setAuthError(null);
+                checkingRef.current = false;
+              }}
+              className="rounded-full bg-[#0066ff] px-5 py-2 text-sm font-medium text-white hover:bg-[#0051cc]"
+            >
+              Retry
+            </button>
+            <button
+              onClick={async () => {
+                await signOut();
+                navigate("/login", { replace: true });
+              }}
+              className="rounded-full border border-slate-200 px-5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Log out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!authorized) {
     return (
