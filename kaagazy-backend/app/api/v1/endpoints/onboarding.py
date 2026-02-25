@@ -3,7 +3,6 @@ from typing import Any, List, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_current_user
@@ -46,11 +45,20 @@ def set_role(
 ):
     """
     Set custom:role on the Cognito user via the admin API and persist it in
-    the users table. Works for both email/password and Google OAuth users —
-    the backend uses server-side AWS credentials so the user's access token
-    scope doesn't matter.
+    the users table. Only allowed during onboarding (before clinic creation).
     """
+    # ── 0. RBAC guard: role is frozen once a clinic has been created ────────
+    user = user_service.get_or_create_user(
+        db, current_user.user_id, current_user.email, current_user.role
+    )
+    if user.clinic_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Role cannot be changed after clinic setup.",
+        )
+
     # ── 1. Try to update Cognito custom:role (best-effort — needs IAM creds) ──
+    cognito_synced = True
     try:
         get_cognito_client().admin_update_user_attributes(
             UserPoolId=settings.AWS_COGNITO_USER_POOL_ID,
@@ -58,7 +66,7 @@ def set_role(
             UserAttributes=[{"Name": "custom:role", "Value": body.role}],
         )
     except Exception as exc:
-        # Not fatal — the DB is the authoritative role store.
+        cognito_synced = False
         logger.warning(
             "Could not update Cognito custom:role for user %s (IAM credentials "
             "may not be configured): %s",
@@ -68,9 +76,6 @@ def set_role(
 
     # ── 2. Persist role in the users table (authoritative) ─────────────────
     try:
-        user_service.get_or_create_user(
-            db, current_user.user_id, current_user.email, body.role
-        )
         role_enum = UserRole(body.role)
         user_service.update_role(db, current_user.user_id, role_enum)
     except Exception as exc:
@@ -85,7 +90,19 @@ def set_role(
             detail="Could not save role. Please try again.",
         )
 
-    return BaseAPIResponse(success=True, data={"message": "Role updated successfully"})
+    logger.info(
+        "AUDIT: role set",
+        extra={"audit": True, "user_id": str(current_user.user_id), "new_role": body.role},
+    )
+
+    data: dict = {"message": "Role updated successfully"}
+    if not cognito_synced:
+        data["warning"] = (
+            "Role saved but Cognito sync failed; JWT will reflect the new role after "
+            "the next token refresh."
+        )
+
+    return BaseAPIResponse(success=True, data=data)
 
 
 @router.get("/auth/me", response_model=BaseAPIResponse[Any])
@@ -107,19 +124,6 @@ def get_me(
     return BaseAPIResponse(success=True, data={"role": role})
 
 
-def _resolve_onboarding_status(user, db: Session) -> OnboardingStatus:
-    """
-    Derive the current onboarding status.
-    - No clinic yet  → CLINIC_DETAILS_PENDING (not stored anywhere, just derived)
-    - Clinic exists  → read onboarding_status from the clinic row
-    """
-    if user.clinic_id is None:
-        return OnboardingStatus.CLINIC_DETAILS_PENDING
-
-    clinic = clinic_service.get_clinic_by_user(db, user.user_id)
-    return clinic.onboarding_status if clinic else OnboardingStatus.CLINIC_DETAILS_PENDING
-
-
 @router.get(
     "/onboarding/status",
     response_model=BaseAPIResponse[OnboardingStatusResponse],
@@ -137,11 +141,8 @@ def get_onboarding_status(
         user = user_service.get_or_create_user(
             db, current_user.user_id, current_user.email, current_user.role
         )
-        onboarding_status = _resolve_onboarding_status(user, db)
+        onboarding_status = clinic_service.resolve_onboarding_status(db, user)
     except Exception as exc:
-        # Log the real error so it's visible in the backend terminal, then
-        # raise as HTTPException so ExceptionMiddleware (inside CORSMiddleware)
-        # handles it — guaranteeing CORS headers on the error response.
         logger.error(
             "Failed to resolve onboarding status for user %s: %s",
             current_user.user_id,
@@ -177,6 +178,10 @@ def save_profile(
         db, current_user.user_id, current_user.email, current_user.role
     )
     user_service.update_profile(db, user, profile_in)
+    logger.info(
+        "AUDIT: profile updated",
+        extra={"audit": True, "user_id": str(current_user.user_id)},
+    )
     return BaseAPIResponse(success=True, data={"message": "Profile saved successfully"})
 
 
@@ -211,31 +216,18 @@ def save_clinic(
     Sets clinic onboarding_status to DOCUMENTS_PENDING.
     Returns 409 if the user already owns a clinic.
     """
-    try:
-        user_service.get_or_create_user(
-            db, current_user.user_id, current_user.email, current_user.role
-        )
-        clinic = clinic_service.create_clinic(
-            db, clinic_in, created_by=current_user.user_id
-        )
-    except HTTPException:
-        raise
-    except IntegrityError:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A clinic already exists for this account.",
-        )
-    except Exception as exc:
-        logger.error(
-            "Failed to create clinic for user %s: %s",
-            current_user.user_id,
-            type(exc).__name__,
-            exc_info=True,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="An internal error occurred. Please try again.",
-        )
+    user_service.get_or_create_user(
+        db, current_user.user_id, current_user.email, current_user.role
+    )
+    clinic = clinic_service.create_clinic(db, clinic_in, created_by=current_user.user_id)
+    logger.info(
+        "AUDIT: clinic created",
+        extra={
+            "audit": True,
+            "user_id": str(current_user.user_id),
+            "clinic_id": str(clinic.clinic_id),
+        },
+    )
     return BaseAPIResponse(success=True, data=clinic)
 
 
@@ -253,6 +245,14 @@ def update_clinic(
     Does not change onboarding_status (editing, not advancing steps).
     """
     clinic = clinic_service.update_clinic(db, clinic_in, current_user.user_id)
+    logger.info(
+        "AUDIT: clinic updated",
+        extra={
+            "audit": True,
+            "user_id": str(current_user.user_id),
+            "clinic_id": str(clinic.clinic_id),
+        },
+    )
     return BaseAPIResponse(success=True, data=clinic)
 
 
@@ -269,9 +269,9 @@ def get_document_presigned_urls(
     When S3_ENABLED=False, upload_url is None — frontend skips the PUT and calls
     POST /onboarding/documents directly with an empty uploaded_keys dict.
     """
-    user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
-    )
+    user = user_service.get_user(db, current_user.user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")
     if not user.clinic_id:
         raise HTTPException(
             status_code=400,
@@ -316,6 +316,17 @@ def upload_documents(
         )
 
     if settings.S3_ENABLED and confirm.uploaded_keys:
+        expected_prefix = f"clinics/{user.clinic_id}/"
+        invalid_keys = [
+            key for key in confirm.uploaded_keys.values()
+            if not key.startswith(expected_prefix)
+        ]
+        if invalid_keys:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded S3 keys do not match the expected clinic prefix.",
+            )
+
         doc_urls = ClinicDocumentUrls(**{
             f"{field}_url": storage_service.build_permanent_url(key)
             for field, key in confirm.uploaded_keys.items()
@@ -327,6 +338,16 @@ def upload_documents(
     clinic_service.save_document_urls(db, user.clinic_id, doc_urls)
     clinic_service.update_onboarding_status(
         db, user.clinic_id, OnboardingStatus.EMAIL_VERIFICATION_PENDING
+    )
+
+    logger.info(
+        "AUDIT: documents submitted",
+        extra={
+            "audit": True,
+            "user_id": str(current_user.user_id),
+            "clinic_id": str(user.clinic_id),
+            "s3_enabled": settings.S3_ENABLED,
+        },
     )
 
     return BaseAPIResponse(success=True, data={"message": "Documents submitted successfully"})
@@ -367,6 +388,15 @@ def verify_email(
 
     clinic = clinic_service.update_onboarding_status(
         db, user.clinic_id, OnboardingStatus.COMPLETED
+    )
+
+    logger.info(
+        "AUDIT: email verified",
+        extra={
+            "audit": True,
+            "user_id": str(current_user.user_id),
+            "clinic_id": str(user.clinic_id),
+        },
     )
 
     return BaseAPIResponse(

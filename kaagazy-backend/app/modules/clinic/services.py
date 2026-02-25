@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.clinic.models import Clinic
@@ -10,6 +11,13 @@ from app.modules.user.schemas import OnboardingStatus
 
 
 class ClinicService:
+    def resolve_onboarding_status(self, db: Session, user) -> OnboardingStatus:
+        """Derive onboarding status from the user's linked clinic record."""
+        if user.clinic_id is None:
+            return OnboardingStatus.CLINIC_DETAILS_PENDING
+        clinic = self.get_clinic_by_user(db, user.user_id)
+        return clinic.onboarding_status if clinic else OnboardingStatus.CLINIC_DETAILS_PENDING
+
     def get_clinic_by_user(self, db: Session, user_id: UUID) -> Clinic | None:
         """Return the clinic linked to this user, or None if they don't have one."""
         user = db.query(User).filter(User.user_id == user_id).first()
@@ -36,15 +44,22 @@ class ClinicService:
             created_by=created_by,
             onboarding_status=OnboardingStatus.DOCUMENTS_PENDING,
         )
-        db.add(clinic)
-        db.flush()  # populate clinic_id before updating the user row
+        try:
+            db.add(clinic)
+            db.flush()  # populate clinic_id before updating the user row
 
-        user = db.query(User).filter(User.user_id == created_by).first()
-        if user:
-            user.clinic_id = clinic.clinic_id
-            db.add(user)
+            user = db.query(User).filter(User.user_id == created_by).first()
+            if user:
+                user.clinic_id = clinic.clinic_id
+                db.add(user)
 
-        db.commit()
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="A clinic already exists for this account.",
+            )
         db.refresh(clinic)
         return clinic
 
