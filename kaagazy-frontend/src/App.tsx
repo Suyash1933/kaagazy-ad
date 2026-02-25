@@ -20,6 +20,15 @@ const App: React.FC = () => {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignUpPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        {/*
+         * /auth/role sits outside <RequireAuth> intentionally: RequireAuth
+         * redirects here when a user is authenticated but has no role, so
+         * placing it inside would create an infinite redirect loop.
+         * RoleSelectionPage contains its own auth guard (getCurrentUser →
+         * redirect to /login if unauthenticated) to prevent unauthenticated
+         * access, and its only authenticated API call (setRole) is protected
+         * by the Bearer token that the onboarding service attaches.
+         */}
         <Route path="/auth/role" element={<RoleSelectionPage />} />
 
         {/* Private routes — RequireAuth enforces authentication and onboarding rules */}

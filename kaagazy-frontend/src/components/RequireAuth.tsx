@@ -35,6 +35,11 @@ const RequireAuth: React.FC = () => {
   const [authorized, setAuthorized] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   /**
+   * Incrementing this causes the useEffect to re-run without changing the
+   * URL, which is the correct way to trigger a retry from the error screen.
+   */
+  const [retryCount, setRetryCount] = useState(0);
+  /**
    * Gate flag (ref, not state) to prevent concurrent checks when navigate()
    * inside the effect causes a re-render before the current check finishes.
    */
@@ -171,7 +176,7 @@ const RequireAuth: React.FC = () => {
       cancelled = true;
       checkingRef.current = false;
     };
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, retryCount]);
 
   if (authError) {
     return (
@@ -181,8 +186,9 @@ const RequireAuth: React.FC = () => {
           <div className="flex gap-3 justify-center">
             <button
               onClick={() => {
-                setAuthError(null);
                 checkingRef.current = false;
+                setAuthError(null);
+                setRetryCount(c => c + 1);
               }}
               className="rounded-full bg-[#0066ff] px-5 py-2 text-sm font-medium text-white hover:bg-[#0051cc]"
             >
@@ -190,7 +196,11 @@ const RequireAuth: React.FC = () => {
             </button>
             <button
               onClick={async () => {
-                await signOut();
+                try {
+                  await signOut();
+                } catch {
+                  // best-effort; still redirect even if signOut fails
+                }
                 navigate("/login", { replace: true });
               }}
               className="rounded-full border border-slate-200 px-5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
