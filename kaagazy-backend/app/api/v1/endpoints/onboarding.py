@@ -247,7 +247,17 @@ def update_clinic(
     """
     Update the clinic that belongs to the current user.
     Does not change onboarding_status (editing, not advancing steps).
+    Not allowed once onboarding is completed.
     """
+    user = user_service.get_or_create_user(
+        db, current_user.user_id, current_user.email, current_user.role
+    )
+    current_status = clinic_service.resolve_onboarding_status(db, user)
+    if current_status == OnboardingStatus.COMPLETED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Onboarding is already complete. Use the clinic management endpoints to update clinic details.",
+        )
     clinic = clinic_service.update_clinic(db, clinic_in, current_user.user_id)
     write_audit_log(
         db, current_user.user_id, "clinic_updated",
@@ -276,6 +286,12 @@ def get_document_presigned_urls(
         raise HTTPException(
             status_code=400,
             detail="Complete clinic details first.",
+        )
+    current_status = clinic_service.resolve_onboarding_status(db, user)
+    if current_status != OnboardingStatus.DOCUMENTS_PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Document upload step is not available at the current onboarding stage.",
         )
     urls = storage_service.generate_presigned_urls(user.clinic_id)
     return BaseAPIResponse(
@@ -313,6 +329,13 @@ def upload_documents(
         raise HTTPException(
             status_code=400,
             detail="Complete clinic details before uploading documents.",
+        )
+
+    current_status = clinic_service.resolve_onboarding_status(db, user)
+    if current_status != OnboardingStatus.DOCUMENTS_PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Documents have already been submitted for this clinic.",
         )
 
     if settings.S3_ENABLED:
@@ -385,6 +408,18 @@ def verify_email(
         raise HTTPException(
             status_code=400,
             detail="Complete clinic details before verifying email.",
+        )
+
+    current_status = clinic_service.resolve_onboarding_status(db, user)
+    if current_status == OnboardingStatus.COMPLETED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email has already been verified.",
+        )
+    if current_status != OnboardingStatus.EMAIL_VERIFICATION_PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Complete the document upload step before verifying email.",
         )
 
     clinic = clinic_service.update_onboarding_status(
