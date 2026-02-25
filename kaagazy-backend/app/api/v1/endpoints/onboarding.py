@@ -46,7 +46,15 @@ def set_role(
     Set custom:role on the Cognito user via the admin API and persist it in
     the users table. Only allowed during onboarding (before clinic creation).
     """
-    # ── 0. RBAC guard: role is frozen once a clinic has been created ────────
+    # ── 0. RBAC guards ──────────────────────────────────────────────────────
+    # Admin role cannot be self-assigned; it must be granted by an existing admin.
+    if body.role == UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin role cannot be self-assigned. Contact an existing administrator.",
+        )
+
+    # Role is frozen once a clinic has been created.
     user = user_service.get_or_create_user(
         db, current_user.user_id, current_user.email, current_user.role
     )
@@ -182,10 +190,22 @@ def save_profile(
     current_user: CurrentUser = Depends(get_current_user),
 ):
     """Save user profile details (name, role, phone)."""
-    user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
-    )
-    user_service.update_profile(db, user, profile_in)
+    try:
+        user = user_service.get_or_create_user(
+            db, current_user.user_id, current_user.email, current_user.role
+        )
+        user_service.update_profile(db, user, profile_in)
+    except SQLAlchemyError as exc:
+        logger.error(
+            "Failed to save profile for user %s: %s",
+            current_user.user_id,
+            type(exc).__name__,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not save profile. Please try again.",
+        )
     write_audit_log(
         db, current_user.user_id, "profile_updated",
         resource_type="user", resource_id=str(current_user.user_id),
