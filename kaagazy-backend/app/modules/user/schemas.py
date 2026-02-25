@@ -71,6 +71,11 @@ class UserResponse(BaseModel):
 # ══════════════════════════════════════════════════════════════════════════════
 
 
+class SetRoleRequest(BaseModel):
+    """Request body for POST /auth/role. Placed here to keep all user schemas together."""
+    role: UserRole
+
+
 class OnboardingProfileCreate(BaseModel):
     first_name: str = Field(..., max_length=50)
     last_name: str = Field(..., max_length=50)

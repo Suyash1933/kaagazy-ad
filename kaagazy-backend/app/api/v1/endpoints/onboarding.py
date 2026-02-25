@@ -1,8 +1,8 @@
 import logging
 from typing import Any, List
 
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Body, Depends, HTTPException, status
-from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -27,16 +27,13 @@ from app.modules.user.schemas import (
     OnboardingProfileCreate,
     OnboardingStatus,
     OnboardingStatusResponse,
+    SetRoleRequest,
     UserRole,
 )
 from app.modules.user.services import user_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
-
-class SetRoleRequest(BaseModel):
-    role: UserRole
 
 
 @router.post("/auth/role", response_model=BaseAPIResponse[Any])
@@ -60,6 +57,8 @@ def set_role(
         )
 
     # ── 1. Try to update Cognito custom:role (best-effort — needs IAM creds) ──
+    # current_user.user_id is the Cognito 'sub' claim, which is the Username
+    # used by admin_update_user_attributes.
     cognito_synced = True
     try:
         get_cognito_client().admin_update_user_attributes(
@@ -67,13 +66,21 @@ def set_role(
             Username=str(current_user.user_id),
             UserAttributes=[{"Name": "custom:role", "Value": body.role.value}],
         )
-    except Exception as exc:
+    except (ClientError, BotoCoreError) as exc:
         cognito_synced = False
         logger.warning(
             "Could not update Cognito custom:role for user %s (IAM credentials "
             "may not be configured): %s",
             current_user.user_id,
             type(exc).__name__,
+        )
+    except Exception as exc:
+        cognito_synced = False
+        logger.error(
+            "Unexpected error updating Cognito custom:role for user %s: %s",
+            current_user.user_id,
+            type(exc).__name__,
+            exc_info=True,
         )
 
     # ── 2. Persist role in the users table (authoritative) ─────────────────
