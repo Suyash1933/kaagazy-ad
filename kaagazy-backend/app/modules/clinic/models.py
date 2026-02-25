@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import Boolean, Column, DateTime, Enum as SAEnum, String
@@ -27,7 +27,11 @@ class Clinic(Base):
 
     # Onboarding state — owned by the clinic, not the user
     onboarding_status = Column(
-        SAEnum(OnboardingStatus, native_enum=False, values_callable=lambda e: [m.value for m in e]),
+        SAEnum(
+            OnboardingStatus,
+            native_enum=False,
+            values_callable=lambda e: [m.value for m in e],
+        ),
         nullable=False,
         default=OnboardingStatus.DOCUMENTS_PENDING,
     )
@@ -40,8 +44,17 @@ class Clinic(Base):
 
     is_active = Column(Boolean, default=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     # UUID of the admin user who created this clinic
     created_by = Column(PG_UUID(as_uuid=True), nullable=True)

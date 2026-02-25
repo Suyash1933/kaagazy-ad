@@ -37,9 +37,12 @@ def write_audit_log(
     detail: Optional[str] = None,
 ) -> None:
     """
-    Persist an audit log entry to the database.
-    Failures are logged but do not propagate — the main operation has already committed.
+    Persist an audit log entry using an independent session so that a failure
+    here never contaminates the caller's request session.
     """
+    from app.core.db import SessionLocal  # local import avoids circular dep
+
+    audit_db = SessionLocal()
     try:
         entry = AuditLog(
             user_id=user_id,
@@ -48,13 +51,15 @@ def write_audit_log(
             resource_id=resource_id,
             detail=detail,
         )
-        db.add(entry)
-        db.commit()
+        audit_db.add(entry)
+        audit_db.commit()
     except Exception:
-        db.rollback()
+        audit_db.rollback()
         logger.error(
             "Failed to write audit log entry: action=%s user_id=%s",
             action,
             user_id,
             exc_info=True,
         )
+    finally:
+        audit_db.close()

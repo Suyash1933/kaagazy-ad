@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -51,10 +51,20 @@ class Patient(Base):
         PG_UUID(as_uuid=True), nullable=True
     )  # FK to users.id - will be added when users module exists
 
-    created_at = Column(DateTime, default=datetime.now)
-    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
     version = Column(Integer, default=1, nullable=False)
-    server_updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    server_updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 
     # relationships
     contact = relationship("PatientContact", back_populates="patient", uselist=False)
@@ -91,11 +101,21 @@ class PatientContact(Base):
     aadhar_number = Column(String(12), nullable=False, unique=True)
     abha_id = Column(String(50), nullable=True)
 
-    created_at = Column(DateTime, default=datetime.now)
-    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
     version = Column(Integer, default=1, nullable=False)
-    server_updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
-    local_updated_at = Column(DateTime, nullable=True)
+    server_updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+    local_updated_at = Column(DateTime(timezone=True), nullable=True)
     sync_status = Column(String(20), default="synced")
 
     patient = relationship("Patient", back_populates="contact")
@@ -122,8 +142,14 @@ class PatientAddress(Base):
     pincode = Column(String(10), nullable=False)
     is_primary = Column(Boolean, default=True)
 
-    created_at = Column(DateTime, default=datetime.now)
-    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
     version = Column(Integer, default=1, nullable=False)
     sync_status = Column(String(20), default="synced")
 
@@ -157,7 +183,9 @@ class EmergencyContact(Base):
     state = Column(String(50), nullable=True)
     pincode = Column(String(10), nullable=True)
 
-    created_at = Column(DateTime, default=datetime.now)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
     version = Column(Integer, default=1, nullable=False)
     sync_status = Column(String(20), default="synced")
 
@@ -186,7 +214,9 @@ class Allergy(Base):
     verified_date = Column(Date, nullable=True)
     notes = Column(Text, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.now)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
     created_by = Column(PG_UUID(as_uuid=True), nullable=True)
 
     patient = relationship("Patient", back_populates="allergies")
@@ -215,7 +245,9 @@ class Insurance(Base):
     is_primary = Column(Boolean, default=True)
     is_active = Column(Boolean, default=True)
 
-    created_at = Column(DateTime, default=datetime.now)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
     version = Column(Integer, default=1, nullable=False)
     sync_status = Column(String(20), default="synced")
 
@@ -286,6 +318,6 @@ class PatientMedia(Base):
     )
 
     photo_s3_key = Column(String(255), nullable=True)
-    uploaded_at = Column(DateTime, nullable=True)
+    uploaded_at = Column(DateTime(timezone=True), nullable=True)
 
     patient = relationship("Patient", back_populates="media")

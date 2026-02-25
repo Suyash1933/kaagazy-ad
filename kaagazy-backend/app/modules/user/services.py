@@ -1,9 +1,13 @@
+import logging
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.audit import write_audit_log
 from app.modules.user.models import User
-from app.modules.user.schemas import UserCreate, UserRole, UserUpdate
+from app.modules.user.schemas import UserRole
+
+logger = logging.getLogger(__name__)
 
 
 class UserService:
@@ -32,6 +36,16 @@ class UserService:
         db.add(user)
         db.commit()
         db.refresh(user)
+
+        logger.info("New user created via get_or_create_user: user_id=%s", user_id)
+        write_audit_log(
+            db,
+            user_id,
+            "user_created",
+            resource_type="user",
+            resource_id=str(user_id),
+        )
+
         return user
 
     def update_profile(self, db: Session, user: User, profile_in) -> User:

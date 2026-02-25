@@ -113,8 +113,15 @@ def get_me(
     current_user: CurrentUser = Depends(get_current_user),
 ):
     """Return the current user's role from the DB (authoritative source)."""
-    user = user_service.get_user(db, current_user.user_id)
-    role = (user.role.value if (user and user.role) else "") or (current_user.role or "")
+    try:
+        user = user_service.get_user(db, current_user.user_id)
+    except SQLAlchemyError as exc:
+        logger.error("get_me DB query failed for %s: %s", current_user.user_id, exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Could not retrieve user data.")
+    # user.role may be a UserRole enum or a raw string (legacy DB rows not yet migrated).
+    # getattr handles both: enum.value → string, plain string → string itself.
+    role_raw = getattr(user.role, "value", user.role) if (user and user.role) else ""
+    role = str(role_raw) or (current_user.role or "")
     return BaseAPIResponse(success=True, data={"role": role})
 
 

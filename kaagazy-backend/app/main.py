@@ -3,7 +3,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -93,30 +93,38 @@ def _apply_migrations() -> None:
     with engine.begin() as conn:
         # ── Step 1: Structural column additions ─────────────────────────────
         # Drop onboarding_status from users (moved to clinics).
-        conn.execute(text(
-            "ALTER TABLE users DROP COLUMN IF EXISTS onboarding_status"
-        ))
+        conn.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS onboarding_status"))
 
         # onboarding_status on clinics — stored as VARCHAR, not a native PG enum.
-        conn.execute(text("""
+        conn.execute(
+            text("""
             ALTER TABLE clinics
                 ADD COLUMN IF NOT EXISTS onboarding_status VARCHAR
                     NOT NULL DEFAULT 'documents_pending'
-        """))
+        """)
+        )
 
         # Document S3 URL columns.
-        conn.execute(text(
-            "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_aadhar_url VARCHAR(500)"
-        ))
-        conn.execute(text(
-            "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_medical_registration_url VARCHAR(500)"
-        ))
-        conn.execute(text(
-            "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_medical_degree_url VARCHAR(500)"
-        ))
-        conn.execute(text(
-            "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_experience_url VARCHAR(500)"
-        ))
+        conn.execute(
+            text(
+                "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_aadhar_url VARCHAR(500)"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_medical_registration_url VARCHAR(500)"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_medical_degree_url VARCHAR(500)"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_experience_url VARCHAR(500)"
+            )
+        )
 
         # ── Step 2: Convert native PostgreSQL enum columns → VARCHAR ────────
         # Models now use native_enum=False so SQLAlchemy validates enums in
@@ -127,20 +135,23 @@ def _apply_migrations() -> None:
         #
         # Casting any enum value to VARCHAR is always valid in PostgreSQL, and
         # casting VARCHAR to VARCHAR is a no-op — so both statements are idempotent.
-        conn.execute(text(
-            "ALTER TABLE users ALTER COLUMN role TYPE VARCHAR USING role::VARCHAR"
-        ))
-        conn.execute(text("""
+        conn.execute(
+            text("ALTER TABLE users ALTER COLUMN role TYPE VARCHAR USING role::VARCHAR")
+        )
+        conn.execute(
+            text("""
             ALTER TABLE clinics
                 ALTER COLUMN onboarding_status TYPE VARCHAR
                 USING onboarding_status::VARCHAR
-        """))
+        """)
+        )
 
         # ── Step 3: Data fixes ───────────────────────────────────────────────
         # Columns are VARCHAR now — plain string comparison, no enum casts.
 
         # users.role: old uppercase names → title-case values Python expects.
-        conn.execute(text("""
+        conn.execute(
+            text("""
             UPDATE users
             SET role = CASE role
                 WHEN 'ADMIN'        THEN 'Admin'
@@ -149,10 +160,12 @@ def _apply_migrations() -> None:
                 ELSE role
             END
             WHERE role IN ('ADMIN', 'DOCTOR', 'RECEPTIONIST')
-        """))
+        """)
+        )
 
         # clinics.onboarding_status: old names → current lowercase values.
-        conn.execute(text("""
+        conn.execute(
+            text("""
             UPDATE clinics
             SET onboarding_status = CASE onboarding_status
                 WHEN 'PROFILE_PENDING'            THEN 'clinic_details_pending'
@@ -166,15 +179,18 @@ def _apply_migrations() -> None:
                 'PROFILE_PENDING', 'CLINIC_DETAILS_PENDING', 'DOCUMENTS_PENDING',
                 'EMAIL_VERIFICATION_PENDING', 'COMPLETED'
             )
-        """))
+        """)
+        )
 
         # ── Step 4: Drop now-unused PostgreSQL enum types ───────────────────
         # Columns were converted to VARCHAR in step 2, but column DEFAULTs can
         # still hold a reference to the old enum type. Reset them to plain string
         # literals first, then the DROP has no remaining dependents.
-        conn.execute(text(
-            "ALTER TABLE clinics ALTER COLUMN onboarding_status SET DEFAULT 'documents_pending'"
-        ))
+        conn.execute(
+            text(
+                "ALTER TABLE clinics ALTER COLUMN onboarding_status SET DEFAULT 'documents_pending'"
+            )
+        )
         conn.execute(text("DROP TYPE IF EXISTS user_role"))
         conn.execute(text("DROP TYPE IF EXISTS onboarding_status_enum"))
 
@@ -187,9 +203,19 @@ _AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Guard: AUTH_ENABLED=False is only permitted in known-safe local environments.
-    if not settings.AUTH_ENABLED and settings.ENVIRONMENT not in _AUTH_DISABLED_ALLOWED_ENVS:
+    if (
+        not settings.AUTH_ENABLED
+        and settings.ENVIRONMENT not in _AUTH_DISABLED_ALLOWED_ENVS
+    ):
         raise RuntimeError(
             f"AUTH_ENABLED must be True in '{settings.ENVIRONMENT}' environment — refusing to start."
+        )
+
+    if not settings.AUTH_ENABLED:
+        logger.warning(
+            "AUTH DISABLED — mock Admin user active (env=%s). "
+            "All requests will bypass Cognito and use a hard-coded Admin identity.",
+            settings.ENVIRONMENT,
         )
 
     # 1. Create any brand-new tables (no-op for tables that already exist).
