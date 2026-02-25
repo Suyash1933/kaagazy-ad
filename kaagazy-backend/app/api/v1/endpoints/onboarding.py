@@ -1,11 +1,13 @@
 import logging
-from typing import Any, List, Literal
+from typing import Any, List
 
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_current_user
+from app.core.audit import write_audit_log
 from app.core.auth import get_cognito_client
 from app.core.config import settings
 from app.core.db import get_db
@@ -34,7 +36,7 @@ router = APIRouter()
 
 
 class SetRoleRequest(BaseModel):
-    role: Literal["Admin", "Doctor", "Receptionist"]
+    role: UserRole
 
 
 @router.post("/auth/role", response_model=BaseAPIResponse[Any])
@@ -63,7 +65,7 @@ def set_role(
         get_cognito_client().admin_update_user_attributes(
             UserPoolId=settings.AWS_COGNITO_USER_POOL_ID,
             Username=str(current_user.user_id),
-            UserAttributes=[{"Name": "custom:role", "Value": body.role}],
+            UserAttributes=[{"Name": "custom:role", "Value": body.role.value}],
         )
     except Exception as exc:
         cognito_synced = False
@@ -76,9 +78,8 @@ def set_role(
 
     # ── 2. Persist role in the users table (authoritative) ─────────────────
     try:
-        role_enum = UserRole(body.role)
-        user_service.update_role(db, current_user.user_id, role_enum)
-    except Exception as exc:
+        user_service.update_role(db, current_user.user_id, body.role)
+    except SQLAlchemyError as exc:
         logger.error(
             "Failed to persist role in DB for user %s: %s",
             current_user.user_id,
@@ -90,9 +91,10 @@ def set_role(
             detail="Could not save role. Please try again.",
         )
 
-    logger.info(
-        "AUDIT: role set",
-        extra={"audit": True, "user_id": str(current_user.user_id), "new_role": body.role},
+    write_audit_log(
+        db, current_user.user_id, "role_set",
+        resource_type="user", resource_id=str(current_user.user_id),
+        detail=body.role.value,
     )
 
     data: dict = {"message": "Role updated successfully"}
@@ -110,17 +112,9 @@ def get_me(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    """
-    Return the current user's role.
-    The DB is the authoritative source; the JWT claim is the fallback (covers
-    legacy email/password users whose DB record pre-dates role selection).
-    """
-    try:
-        user = user_service.get_user(db, current_user.user_id)
-        role = (user.role.value if (user and user.role) else "") or (current_user.role or "")
-    except Exception as exc:
-        logger.warning("get_me DB lookup failed for %s: %s", current_user.user_id, exc)
-        role = current_user.role or ""
+    """Return the current user's role from the DB (authoritative source)."""
+    user = user_service.get_user(db, current_user.user_id)
+    role = (user.role.value if (user and user.role) else "") or (current_user.role or "")
     return BaseAPIResponse(success=True, data={"role": role})
 
 
@@ -142,9 +136,9 @@ def get_onboarding_status(
             db, current_user.user_id, current_user.email, current_user.role
         )
         onboarding_status = clinic_service.resolve_onboarding_status(db, user)
-    except Exception as exc:
+    except SQLAlchemyError as exc:
         logger.error(
-            "Failed to resolve onboarding status for user %s: %s",
+            "DB error resolving onboarding status for user %s: %s",
             current_user.user_id,
             exc,
             exc_info=True,
@@ -178,9 +172,9 @@ def save_profile(
         db, current_user.user_id, current_user.email, current_user.role
     )
     user_service.update_profile(db, user, profile_in)
-    logger.info(
-        "AUDIT: profile updated",
-        extra={"audit": True, "user_id": str(current_user.user_id)},
+    write_audit_log(
+        db, current_user.user_id, "profile_updated",
+        resource_type="user", resource_id=str(current_user.user_id),
     )
     return BaseAPIResponse(success=True, data={"message": "Profile saved successfully"})
 
@@ -220,13 +214,9 @@ def save_clinic(
         db, current_user.user_id, current_user.email, current_user.role
     )
     clinic = clinic_service.create_clinic(db, clinic_in, created_by=current_user.user_id)
-    logger.info(
-        "AUDIT: clinic created",
-        extra={
-            "audit": True,
-            "user_id": str(current_user.user_id),
-            "clinic_id": str(clinic.clinic_id),
-        },
+    write_audit_log(
+        db, current_user.user_id, "clinic_created",
+        resource_type="clinic", resource_id=str(clinic.clinic_id),
     )
     return BaseAPIResponse(success=True, data=clinic)
 
@@ -245,13 +235,9 @@ def update_clinic(
     Does not change onboarding_status (editing, not advancing steps).
     """
     clinic = clinic_service.update_clinic(db, clinic_in, current_user.user_id)
-    logger.info(
-        "AUDIT: clinic updated",
-        extra={
-            "audit": True,
-            "user_id": str(current_user.user_id),
-            "clinic_id": str(clinic.clinic_id),
-        },
+    write_audit_log(
+        db, current_user.user_id, "clinic_updated",
+        resource_type="clinic", resource_id=str(clinic.clinic_id),
     )
     return BaseAPIResponse(success=True, data=clinic)
 
@@ -301,8 +287,8 @@ def upload_documents(
 ):
     """
     Confirm document upload and advance onboarding.
-    When S3_ENABLED=True, builds permanent S3 URLs from the uploaded_keys provided
-    by the frontend. When S3_ENABLED=False, saves dummy URLs.
+    When S3_ENABLED=True, all required document keys must be present and their
+    S3 key prefixes are validated. When S3_ENABLED=False, saves dummy URLs.
     Advances clinic onboarding_status: DOCUMENTS_PENDING -> EMAIL_VERIFICATION_PENDING.
     """
     user = user_service.get_or_create_user(
@@ -315,7 +301,14 @@ def upload_documents(
             detail="Complete clinic details before uploading documents.",
         )
 
-    if settings.S3_ENABLED and confirm.uploaded_keys:
+    if settings.S3_ENABLED:
+        missing = [f for f in storage_service.DOC_FIELDS if f not in confirm.uploaded_keys]
+        if missing:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Missing required document keys: {', '.join(missing)}",
+            )
+
         expected_prefix = f"clinics/{user.clinic_id}/"
         invalid_keys = [
             key for key in confirm.uploaded_keys.values()
@@ -339,15 +332,9 @@ def upload_documents(
     clinic_service.update_onboarding_status(
         db, user.clinic_id, OnboardingStatus.EMAIL_VERIFICATION_PENDING
     )
-
-    logger.info(
-        "AUDIT: documents submitted",
-        extra={
-            "audit": True,
-            "user_id": str(current_user.user_id),
-            "clinic_id": str(user.clinic_id),
-            "s3_enabled": settings.S3_ENABLED,
-        },
+    write_audit_log(
+        db, current_user.user_id, "documents_submitted",
+        resource_type="clinic", resource_id=str(user.clinic_id),
     )
 
     return BaseAPIResponse(success=True, data={"message": "Documents submitted successfully"})
@@ -389,14 +376,9 @@ def verify_email(
     clinic = clinic_service.update_onboarding_status(
         db, user.clinic_id, OnboardingStatus.COMPLETED
     )
-
-    logger.info(
-        "AUDIT: email verified",
-        extra={
-            "audit": True,
-            "user_id": str(current_user.user_id),
-            "clinic_id": str(user.clinic_id),
-        },
+    write_audit_log(
+        db, current_user.user_id, "email_verified",
+        resource_type="clinic", resource_id=str(user.clinic_id),
     )
 
     return BaseAPIResponse(

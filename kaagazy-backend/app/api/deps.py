@@ -22,6 +22,8 @@ MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 MOCK_EMAIL = "mock@test.com"
 MOCK_ROLE = "Admin"
 
+_AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
+
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
@@ -29,10 +31,14 @@ async def get_current_user(
     """
     Authenticate the request by verifying the Cognito JWT Bearer token.
     When AUTH_ENABLED is False, returns a mock CurrentUser for development.
+    Only permitted in local/development/test environments (startup also enforces this).
     """
     if not settings.AUTH_ENABLED:
-        if settings.ENVIRONMENT == "production":
-            raise RuntimeError("AUTH_ENABLED cannot be False in production")
+        if settings.ENVIRONMENT not in _AUTH_DISABLED_ALLOWED_ENVS:
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication is not properly configured for this environment.",
+            )
         user = CurrentUser(user_id=MOCK_USER_ID, email=MOCK_EMAIL, role=MOCK_ROLE)
     elif not credentials:
         raise HTTPException(status_code=401, detail="Missing authorization header")

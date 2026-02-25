@@ -16,6 +16,7 @@ from app.core.logging_config import setup_logging
 from app.core.logging_context import set_request_id, set_user_id
 
 # Import models so they are registered with Base.metadata
+from app.core import audit as audit_models  # noqa: F401
 from app.modules.patient import models  # noqa: F401
 from app.modules.user import models as user_models  # noqa: F401
 from app.modules.clinic import models as clinic_models  # noqa: F401
@@ -180,11 +181,16 @@ def _apply_migrations() -> None:
     logger.info("Schema migrations applied")
 
 
+_AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Guard: AUTH_ENABLED must be True in production
-    if not settings.AUTH_ENABLED and settings.ENVIRONMENT == "production":
-        raise RuntimeError("AUTH_ENABLED must be True in production — refusing to start.")
+    # Guard: AUTH_ENABLED=False is only permitted in known-safe local environments.
+    if not settings.AUTH_ENABLED and settings.ENVIRONMENT not in _AUTH_DISABLED_ALLOWED_ENVS:
+        raise RuntimeError(
+            f"AUTH_ENABLED must be True in '{settings.ENVIRONMENT}' environment — refusing to start."
+        )
 
     # 1. Create any brand-new tables (no-op for tables that already exist).
     Base.metadata.create_all(bind=engine)
