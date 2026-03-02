@@ -1,5 +1,5 @@
 // src/components/RequireAuth.tsx
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getCurrentUser, signOut } from "aws-amplify/auth";
 import { OnboardingAPI, OnboardingApiError } from "../services/onboarding.service";
@@ -39,155 +39,140 @@ const RequireAuth: React.FC = () => {
    * URL, which is the correct way to trigger a retry from the error screen.
    */
   const [retryCount, setRetryCount] = useState(0);
-  /**
-   * Gate flag (ref, not state) to prevent concurrent checks when navigate()
-   * inside the effect causes a re-render before the current check finishes.
-   *
-   * Reset strategy: the cleanup sets this to false so that the incoming
-   * effect can immediately start a new check. The async check() function
-   * uses a single try/finally to reset it on completion — there are no
-   * scattered resets inside the body, which previously allowed a second
-   * invocation to start while the first was still awaiting an API response.
-   */
-  const checkingRef = useRef(false);
 
   useEffect(() => {
-    if (checkingRef.current) return;
-
+    /**
+     * Stale-closure guard. All branches inside check() test this flag before
+     * calling navigate() or setting state. This is the sole concurrency
+     * mechanism — no checkingRef gate is needed because concurrent async
+     * check() calls that fire from the same effect invocation cannot happen
+     * (check() is called once per effect run), and the cancelled flag already
+     * prevents stale state updates when a newer effect supersedes an older one.
+     */
     let cancelled = false;
-    checkingRef.current = true;
     setAuthorized(false);
     setAuthError(null);
 
     const check = async () => {
-      // checkingRef.current is reset exactly once, in the finally block below.
-      // Do NOT add checkingRef.current = false anywhere else in this function.
+      // Step 1: Verify the user is authenticated.
       try {
-        // Step 1: Verify the user is authenticated.
-        try {
-          await getCurrentUser();
-        } catch {
-          if (!cancelled) navigate("/login", { replace: true });
+        await getCurrentUser();
+      } catch {
+        if (!cancelled) navigate("/login", { replace: true });
+        return;
+      }
+
+      // Step 2: Check the user has selected a role (DB is authoritative).
+      try {
+        const { role } = await OnboardingAPI.getMe();
+        if (!role) {
+          if (!cancelled) navigate("/auth/role", { replace: true });
           return;
         }
-
-        // Step 2: Check the user has selected a role (DB is authoritative).
-        try {
-          const { role } = await OnboardingAPI.getMe();
-          if (!role) {
-            if (!cancelled) navigate("/auth/role", { replace: true });
-            return;
-          }
-        } catch (err) {
-          if (cancelled) return;
-          const status = err instanceof OnboardingApiError ? err.statusCode : 0;
-          if (status === 404) {
-            // 404 means the user record doesn't exist in the DB at all.
-            // Log a distinct warning so this can be distinguished from a
-            // normal 401/403 auth failure — a 404 in production for a user
-            // who has already onboarded may indicate a data integrity issue.
-            console.warn(
-              "RequireAuth: getMe() returned 404 — user record missing from DB, redirecting to role selection"
-            );
-            navigate("/auth/role", { replace: true });
-          } else if (status === 401 || status === 403) {
-            // Token invalid or forbidden — send to role selection.
-            navigate("/auth/role", { replace: true });
-          } else {
-            // Network failure or 5xx — do not silently redirect. Surfacing this
-            // prevents a transient server error from resetting the user's role.
-            console.error("RequireAuth: getMe() failed", status);
-            setAuthError(
-              "Unable to reach the server. Please check your connection and try again."
-            );
-          }
-          return;
-        }
-
-        // Step 3: Fetch the user's onboarding status.
-        let onboardingStatus: string;
-        try {
-          const { onboarding_status } = await OnboardingAPI.getStatus();
-          onboardingStatus = onboarding_status;
-        } catch (err) {
-          if (cancelled) return;
-          const status = err instanceof OnboardingApiError ? err.statusCode : 0;
-          if (status === 404) {
-            // User not yet in DB — start from the first onboarding step.
-            onboardingStatus = "clinic_details_pending";
-          } else {
-            // Network failure or 5xx — do not silently fall back to
-            // clinic_details_pending, as that would reset onboarding progress in
-            // the UI for users who have already completed earlier steps.
-            console.error("RequireAuth: getStatus() failed", status);
-            setAuthError(
-              "Unable to load your session. Please try again or log out and back in."
-            );
-            return;
-          }
-        }
-
+      } catch (err) {
         if (cancelled) return;
+        const status = err instanceof OnboardingApiError ? err.statusCode : 0;
+        if (status === 404) {
+          // 404: user record not in DB — could be a new user or a data
+          // integrity issue. Log a distinct warning so production 404s
+          // (which should be rare for existing users) are visible in logs.
+          console.warn(
+            "RequireAuth: getMe() returned 404 — user record missing from DB, redirecting to role selection"
+          );
+          navigate("/auth/role", { replace: true });
+        } else if (status === 401 || status === 403) {
+          // Token invalid or revoked — send to /login to re-authenticate.
+          // Redirecting to /auth/role would be wrong: with an invalid token,
+          // the setRole call there would also fail, leaving the user in a
+          // broken loop with no way to re-authenticate.
+          navigate("/login", { replace: true });
+        } else {
+          // Network failure or 5xx — surface the error rather than silently
+          // redirecting, to prevent a transient server error from resetting
+          // the user's role or onboarding progress.
+          console.error("RequireAuth: getMe() failed", status);
+          setAuthError(
+            "Unable to reach the server. Please check your connection and try again."
+          );
+        }
+        return;
+      }
 
-        const isOnboardingRoute = location.pathname.startsWith("/onboarding");
-
-        // Step 4: Onboarding complete — only allow dashboard.
-        if (onboardingStatus === "completed") {
-          if (isOnboardingRoute) {
-            navigate("/dashboard", { replace: true });
-            return;
-          }
-          setAuthorized(true);
+      // Step 3: Fetch the user's onboarding status.
+      let onboardingStatus: string;
+      try {
+        const { onboarding_status } = await OnboardingAPI.getStatus();
+        onboardingStatus = onboarding_status;
+      } catch (err) {
+        if (cancelled) return;
+        const status = err instanceof OnboardingApiError ? err.statusCode : 0;
+        if (status === 404) {
+          // User record not yet in DB — start from the first onboarding step.
+          onboardingStatus = "clinic_details_pending";
+        } else {
+          // Network failure or 5xx — do not silently fall back to
+          // clinic_details_pending, as that would reset onboarding progress in
+          // the UI for users who have already completed earlier steps.
+          console.error("RequireAuth: getStatus() failed", status);
+          setAuthError(
+            "Unable to load your session. Please try again or log out and back in."
+          );
           return;
         }
+      }
 
-        // Step 5: Onboarding not complete — block dashboard access.
-        if (!isOnboardingRoute) {
+      if (cancelled) return;
+
+      const isOnboardingRoute = location.pathname.startsWith("/onboarding");
+
+      // Step 4: Onboarding complete — only allow dashboard.
+      if (onboardingStatus === "completed") {
+        if (isOnboardingRoute) {
+          navigate("/dashboard", { replace: true });
+          return;
+        }
+        setAuthorized(true);
+        return;
+      }
+
+      // Step 5: Onboarding not complete — block dashboard access.
+      if (!isOnboardingRoute) {
+        const pendingRoute =
+          STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
+        navigate(pendingRoute, { replace: true });
+        return;
+      }
+
+      // Step 6: On an onboarding route — enforce the exact current step.
+      // Both forward jumps (skipping steps) and backward navigation
+      // (returning to a completed step) are blocked to prevent forms from
+      // re-submitting and overwriting already-saved data.
+      const routeStatus = ROUTE_TO_STATUS[location.pathname];
+      if (routeStatus) {
+        const userStepIndex = STEP_ORDER.indexOf(
+          onboardingStatus as (typeof STEP_ORDER)[number]
+        );
+        const routeStepIndex = STEP_ORDER.indexOf(
+          routeStatus as (typeof STEP_ORDER)[number]
+        );
+
+        if (routeStepIndex !== userStepIndex) {
+          // User is not on their current pending step — redirect to it.
           const pendingRoute =
             STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
           navigate(pendingRoute, { replace: true });
           return;
         }
-
-        // Step 6: On an onboarding route — enforce the exact current step.
-        // Both forward jumps (skipping steps) and backward navigation
-        // (returning to a completed step) are blocked to prevent forms from
-        // re-submitting and overwriting already-saved data.
-        const routeStatus = ROUTE_TO_STATUS[location.pathname];
-        if (routeStatus) {
-          const userStepIndex = STEP_ORDER.indexOf(
-            onboardingStatus as (typeof STEP_ORDER)[number]
-          );
-          const routeStepIndex = STEP_ORDER.indexOf(
-            routeStatus as (typeof STEP_ORDER)[number]
-          );
-
-          if (routeStepIndex !== userStepIndex) {
-            // User is not on their current pending step — redirect to it.
-            const pendingRoute =
-              STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
-            navigate(pendingRoute, { replace: true });
-            return;
-          }
-        }
-
-        // Authenticated, onboarding in progress, on a valid step — allow.
-        setAuthorized(true);
-      } finally {
-        // Single canonical reset point. Keeping this in finally (rather than
-        // scattered across early returns) ensures the gate is always released
-        // exactly once, even if an unhandled exception is thrown.
-        checkingRef.current = false;
       }
+
+      // Authenticated, onboarding in progress, on a valid step — allow.
+      setAuthorized(true);
     };
 
     check();
 
     return () => {
       cancelled = true;
-      // Reset the gate so the incoming effect (triggered by the navigation
-      // that caused this cleanup) can immediately start a new check.
-      checkingRef.current = false;
     };
   }, [location.pathname, navigate, retryCount]);
 
@@ -199,7 +184,6 @@ const RequireAuth: React.FC = () => {
           <div className="flex gap-3 justify-center">
             <button
               onClick={() => {
-                checkingRef.current = false;
                 setAuthError(null);
                 setRetryCount(c => c + 1);
               }}
