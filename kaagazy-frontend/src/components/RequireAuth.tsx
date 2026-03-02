@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getCurrentUser, signOut } from "aws-amplify/auth";
 import { OnboardingAPI, OnboardingApiError } from "../services/onboarding.service";
+import { logger } from "../utils/logger";
 
 /**
  * Ordered list of onboarding steps.
@@ -76,7 +77,7 @@ const RequireAuth: React.FC = () => {
           // 404: user record not in DB — could be a new user or a data
           // integrity issue. Log a distinct warning so production 404s
           // (which should be rare for existing users) are visible in logs.
-          console.warn(
+          logger.warn(
             "RequireAuth: getMe() returned 404 — user record missing from DB, redirecting to role selection"
           );
           navigate("/auth/role", { replace: true });
@@ -90,7 +91,7 @@ const RequireAuth: React.FC = () => {
           // Network failure or 5xx — surface the error rather than silently
           // redirecting, to prevent a transient server error from resetting
           // the user's role or onboarding progress.
-          console.error("RequireAuth: getMe() failed", status);
+          logger.error("RequireAuth: getMe() failed", status);
           setAuthError(
             "Unable to reach the server. Please check your connection and try again."
           );
@@ -113,7 +114,7 @@ const RequireAuth: React.FC = () => {
           // Network failure or 5xx — do not silently fall back to
           // clinic_details_pending, as that would reset onboarding progress in
           // the UI for users who have already completed earlier steps.
-          console.error("RequireAuth: getStatus() failed", status);
+          logger.error("RequireAuth: getStatus() failed", status);
           setAuthError(
             "Unable to load your session. Please try again or log out and back in."
           );
