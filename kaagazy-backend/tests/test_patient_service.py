@@ -555,7 +555,7 @@ class TestPatientContactService:
             db=db_session, patient_id=created_patient.patient_id, data=data
         )
         assert contact.patient_id == created_patient.patient_id
-        assert contact.aadhar_number == "123456789012"
+        assert contact.aadhar_number == "XXXXXXXX9012"  # masked at validator
 
     def test_upsert_updates_existing_contact(self, db_session, created_patient):
         data = PatientContactCreate(
@@ -589,7 +589,7 @@ class TestPatientContactService:
         contact = patient_contact_service.get(
             db=db_session, patient_id=created_patient.patient_id
         )
-        assert contact.aadhar_number == "123456789012"
+        assert contact.aadhar_number == "XXXXXXXX9012"  # masked at validator
 
     def test_get_contact_not_found(self, db_session, created_patient):
         with pytest.raises(HTTPException) as exc:
@@ -1062,7 +1062,7 @@ class TestDatabasePersistence:
         )
         assert db_contact is not None
         assert db_contact.email == "test@example.com"
-        assert db_contact.aadhar_number == "123456789012"
+        assert db_contact.aadhar_number == "XXXXXXXX9012"  # masked at validator
 
     def test_address_upsert_persists_to_db(self, db_session, created_patient):
         """Verify address creation/update persists to database."""
@@ -1521,7 +1521,7 @@ class TestContactUpdate:
             db=db_session, patient_id=created_full_patient.patient_id, data=update
         )
         assert result.email == "updated@contact.com"
-        assert result.aadhar_number == "111122223333"  # unchanged
+        assert result.aadhar_number == "XXXXXXXX3333"  # masked at validator
 
 
 class TestAddressGetAndUpdate:

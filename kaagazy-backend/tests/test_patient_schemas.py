@@ -64,7 +64,7 @@ class TestPhoneNumberValidation:
 class TestAadharValidation:
     def test_valid_aadhar(self):
         result = validate_aadhar("123456789012")
-        assert result == "123456789012"
+        assert result == "XXXXXXXX9012"  # masked: only last 4 digits retained
 
     def test_aadhar_too_short(self):
         with pytest.raises(ValueError, match="12-digit"):
@@ -504,7 +504,7 @@ class TestPatientFullSchemas:
                 aadhar_number="123456789012",
             ),
         )
-        assert patient.contact.aadhar_number == "123456789012"
+        assert patient.contact.aadhar_number == "XXXXXXXX9012"  # masked at validator
 
     def test_full_update_empty(self):
         update = PatientFullUpdate()
