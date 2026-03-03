@@ -31,8 +31,7 @@ class OnboardingStatus(str, Enum):
 
 
 class UserCreate(BaseModel):
-    user_id: UUID
-    clinic_id: Optional[UUID] = None
+    """Fields accepted when creating a user. user_id is always generated server-side."""
     email: EmailStr = Field(..., max_length=100)
     first_name: str = Field(..., max_length=50)
     last_name: str = Field(..., max_length=50)
@@ -40,14 +39,19 @@ class UserCreate(BaseModel):
     phone: Optional[PhoneNumber] = Field(None, max_length=20)
 
 
-class UserUpdate(BaseModel):
+class UserProfileUpdate(BaseModel):
+    """Fields any authenticated user may update on their own profile."""
     email: Optional[EmailStr] = Field(None, max_length=100)
     first_name: Optional[str] = Field(None, max_length=50)
     last_name: Optional[str] = Field(None, max_length=50)
-    role: Optional[UserRole] = None
     phone: Optional[PhoneNumber] = Field(None, max_length=20)
-    is_active: Optional[bool] = None
+
+
+class UserAdminUpdate(BaseModel):
+    """Privileged fields that only an Admin may change (role, clinic linkage, active status)."""
+    role: Optional[UserRole] = None
     clinic_id: Optional[UUID] = None
+    is_active: Optional[bool] = None
 
 
 class UserResponse(BaseModel):

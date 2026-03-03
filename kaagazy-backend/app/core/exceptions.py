@@ -6,24 +6,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
+from app.core.domain_errors import DomainError
+from app.core.constants import HTTP_ERROR_CODE, HTTP_STATUS_TO_CODE, INTERNAL_SERVER_ERROR_CODE
 from app.core.responses import BaseAPIResponse, ErrorDetail, ErrorResponse
 
 logger = logging.getLogger(__name__)
 
-HTTP_STATUS_TO_CODE = {
-    400: "BAD_REQUEST",
-    401: "AUTHENTICATION_ERROR",
-    403: "AUTHENTICATION_ERROR",
-    404: "NOT_FOUND",
-    405: "METHOD_NOT_ALLOWED",
-    409: "CONFLICT",
-}
+
+def unauthorized(detail: str) -> HTTPException:
+    """Return a 401 Unauthorized HTTPException."""
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
 
 
 def _make_error_response(
     status_code: int,
     error: ErrorResponse,
 ) -> JSONResponse:
+    """Serialize a BaseAPIResponse error envelope into a JSONResponse."""
     body = BaseAPIResponse(
         success=False,
         error=error,
@@ -38,6 +37,7 @@ def _make_error_response(
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
+    """Normalize Pydantic validation errors into the standard error envelope."""
     errors = exc.errors()
     first = errors[0] if errors else {}
     field = " -> ".join(str(loc) for loc in first.get("loc", []))
@@ -65,7 +65,8 @@ async def validation_exception_handler(
 async def http_exception_handler(
     request: Request, exc: HTTPException
 ) -> JSONResponse:
-    code = HTTP_STATUS_TO_CODE.get(exc.status_code, "HTTP_ERROR")
+    """Convert HTTPException into the standard error envelope."""
+    code = HTTP_STATUS_TO_CODE.get(exc.status_code, HTTP_ERROR_CODE)
 
     if exc.status_code >= 500:
         logger.error(
@@ -90,6 +91,7 @@ async def http_exception_handler(
 async def generic_exception_handler(
     request: Request, exc: Exception
 ) -> JSONResponse:
+    """Catch-all for unhandled exceptions - returns a 500 with no internal detail exposed."""
     logger.error(
         "Unhandled exception",
         extra={"path": request.url.path, "exception_type": type(exc).__name__},
@@ -99,7 +101,7 @@ async def generic_exception_handler(
     response = _make_error_response(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         error=ErrorResponse(
-            code="INTERNAL_SERVER_ERROR",
+            code=INTERNAL_SERVER_ERROR_CODE,
             message="An unexpected error occurred",
         ),
     )
@@ -116,7 +118,22 @@ async def generic_exception_handler(
     return response
 
 
+async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
+    """Convert a service-layer DomainError into the standard HTTP error envelope."""
+    code = HTTP_STATUS_TO_CODE.get(exc.status_code, HTTP_ERROR_CODE)
+    logger.warning(
+        "Domain error",
+        extra={"status_code": exc.status_code, "code": code, "path": request.url.path},
+    )
+    return _make_error_response(
+        status_code=exc.status_code,
+        error=ErrorResponse(code=code, message=exc.message),
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
+    """Attach all custom exception handlers to the FastAPI application."""
+    app.add_exception_handler(DomainError, domain_error_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(HTTPException, http_exception_handler)
     app.add_exception_handler(Exception, generic_exception_handler)

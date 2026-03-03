@@ -1,17 +1,17 @@
-from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, CurrentUser
+from app.api.dependencies import get_current_user, CurrentUser
+from app.core.constants import PATIENT_DETAIL_ROUTE, PATIENTS_ROUTE
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
+from app.core.utils import utcnow
 from app.modules.patient.schemas import (
     PatientFullCreate,
     PatientFullResponse,
-    PatientFullUpdate,
     PatientPatchUpdate,
     PatientResponse,
 )
@@ -20,12 +20,8 @@ from app.modules.patient.services import patient_service
 router = APIRouter()
 
 
-def _now():
-    return datetime.now(timezone.utc)
-
-
 @router.post(
-    "/patients",
+    PATIENTS_ROUTE,
     response_model=BaseAPIResponse[PatientFullResponse],
     status_code=status.HTTP_201_CREATED,
 )
@@ -37,11 +33,11 @@ def create_patient(
     patient = patient_service.create_patient_full(
         db=db, data=patient_in, created_by=current_user.user_id
     )
-    return BaseAPIResponse(success=True, data=patient, timestamp=_now())
+    return BaseAPIResponse(success=True, data=patient, timestamp=utcnow())
 
 
 @router.get(
-    "/patients/{patient_id}",
+    PATIENT_DETAIL_ROUTE,
     response_model=BaseAPIResponse[PatientFullResponse],
 )
 def get_patient(
@@ -50,11 +46,11 @@ def get_patient(
     db: Session = Depends(get_db),
 ):
     patient = patient_service.get_patient_full(db=db, patient_id=patient_id)
-    return BaseAPIResponse(success=True, data=patient, timestamp=_now())
+    return BaseAPIResponse(success=True, data=patient, timestamp=utcnow())
 
 
 @router.get(
-    "/patients",
+    PATIENTS_ROUTE,
     response_model=BaseAPIResponse[list[PatientResponse]],
 )
 def list_patients(
@@ -67,11 +63,11 @@ def list_patients(
     patients = patient_service.get_patients(
         db=db, skip=skip, limit=limit, clinic_id=clinic_id
     )
-    return BaseAPIResponse(success=True, data=patients, timestamp=_now())
+    return BaseAPIResponse(success=True, data=patients, timestamp=utcnow())
 
 
 @router.patch(
-    "/patients/{patient_id}",
+    PATIENT_DETAIL_ROUTE,
     response_model=BaseAPIResponse[PatientFullResponse],
 )
 def update_patient(
@@ -98,11 +94,11 @@ def update_patient(
     patient = patient_service.update_patient_by_tables(
         db=db, patient_id=patient_id, data=patient_in
     )
-    return BaseAPIResponse(success=True, data=patient, timestamp=_now())
+    return BaseAPIResponse(success=True, data=patient, timestamp=utcnow())
 
 
 @router.delete(
-    "/patients/{patient_id}",
+    PATIENT_DETAIL_ROUTE,
     response_model=BaseAPIResponse[PatientResponse],
 )
 def delete_patient(
@@ -111,4 +107,4 @@ def delete_patient(
     db: Session = Depends(get_db),
 ):
     patient = patient_service.delete_patient(db=db, patient_id=patient_id)
-    return BaseAPIResponse(success=True, data=patient, timestamp=_now())
+    return BaseAPIResponse(success=True, data=patient, timestamp=utcnow())

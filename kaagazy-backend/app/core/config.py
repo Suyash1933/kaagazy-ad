@@ -3,11 +3,11 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Kaagazy EMR API"
-    ENVIRONMENT: str = "development"  # Set to "production" in prod
+    ENVIRONMENT: str = "development"  # Override via ENVIRONMENT env var in non-local deployments
 
-    # Database Configuration
+    # Database Configuration — must be provided via DATABASE_URL environment variable.
     # Use postgresql+psycopg2 explicitly or just postgresql (SQLAlchemy defaults to psycopg2)
-    DATABASE_URL: str = "postgresql://kaagazy:kaagazy_pw@localhost:5432/kaagazy_dev"
+    DATABASE_URL: str
 
     # AWS Configuration
     AWS_REGION: str = "us-east-1"
@@ -22,10 +22,10 @@ class Settings(BaseSettings):
     # Auth toggle — set to true to enable real Cognito JWT verification
     AUTH_ENABLED: bool = False
 
-    # S3 Configuration
-    S3_ENABLED: bool = False                            # Set True in prod
-    S3_BUCKET_NAME: str = "kaagazy-documents-bucket"   # Must exist in ap-south-1
-    S3_REGION: str = "ap-south-1"                      # S3 bucket region (may differ from Cognito region)
+    # S3 Configuration — S3_BUCKET_NAME and S3_REGION must be set via environment variables when S3_ENABLED=True
+    S3_ENABLED: bool = False
+    S3_BUCKET_NAME: str | None = None
+    S3_REGION: str | None = None
 
     # CORS — origins allowed to call the API
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]

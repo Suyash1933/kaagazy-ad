@@ -10,6 +10,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.v1.endpoints import onboarding, patients
 from app.core.config import settings
+from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS
 from app.core.db import Base, engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import setup_logging
@@ -197,15 +198,12 @@ def _apply_migrations() -> None:
     logger.info("Schema migrations applied")
 
 
-_AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Guard: AUTH_ENABLED=False is only permitted in known-safe local environments.
     if (
         not settings.AUTH_ENABLED
-        and settings.ENVIRONMENT not in _AUTH_DISABLED_ALLOWED_ENVS
+        and settings.ENVIRONMENT not in AUTH_DISABLED_ALLOWED_ENVS
     ):
         raise RuntimeError(
             f"AUTH_ENABLED must be True in '{settings.ENVIRONMENT}' environment — refusing to start."

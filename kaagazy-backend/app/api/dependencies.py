@@ -1,14 +1,15 @@
+from dataclasses import dataclass
 from uuid import UUID
+
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from app.core.auth import verify_cognito_token
 from app.core.config import settings
+from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS, MOCK_EMAIL, MOCK_ROLE, MOCK_USER_ID
 from app.core.logging_context import set_user_id
 
 security = HTTPBearer(auto_error=False)
-
-from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -16,13 +17,6 @@ class CurrentUser:
     user_id: UUID
     email: str
     role: str = ""
-
-
-MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
-MOCK_EMAIL = "mock@test.com"
-MOCK_ROLE = "Admin"
-
-_AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
 
 
 async def get_current_user(
@@ -34,7 +28,7 @@ async def get_current_user(
     Only permitted in local/development/test environments (startup also enforces this).
     """
     if not settings.AUTH_ENABLED:
-        if settings.ENVIRONMENT not in _AUTH_DISABLED_ALLOWED_ENVS:
+        if settings.ENVIRONMENT not in AUTH_DISABLED_ALLOWED_ENVS:
             raise HTTPException(
                 status_code=401,
                 detail="Authentication is not properly configured for this environment.",

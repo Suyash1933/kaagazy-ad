@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
 from app.core.db import Base, get_db
-from app.api.deps import get_current_user, CurrentUser
+from app.api.dependencies import get_current_user, CurrentUser
 from app.main import app
 from app.modules.clinic.models import Clinic
 from app.modules.user.models import User

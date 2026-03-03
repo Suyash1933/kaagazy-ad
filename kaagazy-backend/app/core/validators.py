@@ -8,6 +8,7 @@ from pydantic import AfterValidator
 
 
 def validate_phone_number(v: Optional[str]) -> Optional[str]:
+    """Parse and normalise a phone number to E.164 format. Defaults to India (IN)."""
     if not v:
         return v
     try:
@@ -22,9 +23,12 @@ def validate_phone_number(v: Optional[str]) -> Optional[str]:
 
 
 def validate_aadhar(v: str) -> str:
+    """Validate that the value is exactly 12 numeric digits, then mask to protect PII.
+    Only the last 4 digits are retained; the rest are replaced with X.
+    """
     if not v.isdigit() or len(v) != 12:
         raise ValueError("Aadhar number must be a 12-digit numeric string")
-    return v
+    return "XXXXXXXX" + v[-4:]
 
 
 PhoneNumber = Annotated[str, AfterValidator(validate_phone_number)]
