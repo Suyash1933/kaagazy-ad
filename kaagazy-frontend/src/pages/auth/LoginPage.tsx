@@ -1,10 +1,9 @@
-// src/pages/auth/LoginPage.tsx
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { signIn, getCurrentUser, signInWithRedirect, fetchAuthSession } from "aws-amplify/auth";
+import { signIn, getCurrentUser, signInWithRedirect } from "aws-amplify/auth";
 import { Hub } from "aws-amplify/utils";
 import AuthLayout from "../../layouts/AuthLayout";
-import { OnboardingAPI } from "../../services/onboarding.service";
+import { OnboardingAPI, OnboardingApiError } from "../../services/onboarding.service";
 
 const ONBOARDING_STEP_ROUTES: Record<string, string> = {
   clinic_details_pending: "/onboarding/clinic-details",
@@ -21,39 +20,26 @@ const LoginPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   /**
-   * Persist the Cognito ID token in a cookie so the backend can read the
-   * user's real email, name, and role when creating the user record.
-   */
-  const saveIdTokenCookie = async () => {
-    try {
-      const session = await fetchAuthSession();
-      const idToken = session.tokens?.idToken?.toString();
-      if (idToken) {
-        // 1-hour expiry matches the default Cognito ID token lifetime.
-        document.cookie = `kaagazy_id_token=${idToken}; path=/; max-age=3600; samesite=strict`;
-      }
-    } catch {
-      // Non-critical — proceed without saving.
-    }
-  };
-
-  /**
    * After a successful sign-in (email/password or Google OAuth), check the
    * user's onboarding status and redirect to the appropriate route.
    */
   const redirectAfterLogin = useCallback(async () => {
-    await saveIdTokenCookie();
-
-    // Check if the user has selected a role yet. If not, send them to the
-    // role selection page before proceeding to onboarding.
     try {
       const { role } = await OnboardingAPI.getMe();
       if (!role) {
         navigate("/auth/role", { replace: true });
         return;
       }
-    } catch {
-      navigate("/auth/role", { replace: true });
+    } catch (err) {
+      const status = err instanceof OnboardingApiError ? err.statusCode : 0;
+      if (status === 404 || status === 401 || status === 403) {
+        // No user record yet, or token issue — send to role selection.
+        navigate("/auth/role", { replace: true });
+      } else {
+        // Network failure or 5xx — surface the error rather than silently
+        // redirecting to /auth/role as if the user has no role.
+        setError("Unable to reach the server. Please check your connection and try again.");
+      }
       return;
     }
 
@@ -67,17 +53,19 @@ const LoginPage: React.FC = () => {
           "/onboarding/clinic-details";
         navigate(route, { replace: true });
       }
-    } catch {
-      // User not yet in DB — start onboarding from the first step.
-      navigate("/onboarding/clinic-details", { replace: true });
+    } catch (err) {
+      const status = err instanceof OnboardingApiError ? err.statusCode : 0;
+      if (status === 404) {
+        navigate("/onboarding/clinic-details", { replace: true });
+      } else {
+        setError("Unable to load your session. Please try again.");
+      }
     }
   }, [navigate]);
 
   useEffect(() => {
     let cancelled = false;
 
-    // Check if the user is already signed in (e.g. returning to the login page
-    // mid-session or after a page refresh).
     const checkAlreadySignedIn = async () => {
       try {
         await getCurrentUser();
@@ -92,8 +80,7 @@ const LoginPage: React.FC = () => {
     checkAlreadySignedIn();
 
     // Listen for Amplify's signedIn event so we can redirect correctly after
-    // the Google OAuth redirect completes (tokens may not be available yet
-    // when checkAlreadySignedIn runs at page load).
+    // the Google OAuth redirect completes.
     const unsubscribe = Hub.listen("auth", ({ payload }) => {
       if (payload.event === "signedIn" && !cancelled) {
         redirectAfterLogin();
@@ -112,15 +99,13 @@ const LoginPage: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const { isSignedIn, nextStep } = await signIn({
+      const { isSignedIn } = await signIn({
         username: email.trim(),
         password,
       });
 
       if (!isSignedIn) {
-        console.warn("Sign in requires additional step:", nextStep);
         setError("Additional verification is required for this account.");
-        setIsSubmitting(false);
         return;
       }
 
@@ -131,6 +116,7 @@ const LoginPage: React.FC = () => {
           ? "Incorrect email or password."
           : err?.message || "Unable to sign in. Please try again.";
       setError(message);
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -139,10 +125,7 @@ const LoginPage: React.FC = () => {
     try {
       setError(null);
       await signInWithRedirect({ provider: "Google" });
-      // Amplify handles the redirect; the Hub listener above will fire
-      // signedIn when the user returns and tokens are processed.
     } catch (err: any) {
-      console.error("Google sign in error:", err);
       setError("Could not start Google sign in. Please try again.");
     }
   };
@@ -158,7 +141,6 @@ const LoginPage: React.FC = () => {
       heroTitleLine2="Login to continue"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Email */}
         <div>
           <label className="block text-sm font-medium text-slate-600">
             Email
@@ -176,7 +158,6 @@ const LoginPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Password */}
         <div>
           <label className="block text-sm font-medium text-slate-600">
             Password
@@ -194,14 +175,12 @@ const LoginPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Error */}
         {error && (
           <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-4 py-3">
             {error}
           </p>
         )}
 
-        {/* Forgot password */}
         <div className="flex justify-end">
           <button
             type="button"
@@ -212,7 +191,6 @@ const LoginPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Login button */}
         <button
           type="submit"
           disabled={isSubmitting}
@@ -221,11 +199,9 @@ const LoginPage: React.FC = () => {
           {isSubmitting ? "Logging in..." : "Login"}
         </button>
 
-        {/* Social login */}
         <div className="pt-4 space-y-2">
           <p className="text-sm text-slate-500">Or login with</p>
           <div className="flex items-center gap-3">
-            {/* Apple */}
             <button
               type="button"
               className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm hover:bg-slate-50 transition-colors"
@@ -235,7 +211,6 @@ const LoginPage: React.FC = () => {
                 <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
               </svg>
             </button>
-            {/* Google */}
             <button
               type="button"
               onClick={handleGoogleSignIn}
@@ -252,7 +227,6 @@ const LoginPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Sign up link */}
         <div className="pt-4 text-sm text-slate-500">
           Do not have an account?
           <button

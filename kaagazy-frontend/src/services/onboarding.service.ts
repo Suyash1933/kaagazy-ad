@@ -13,6 +13,7 @@ export class OnboardingApiError extends Error {
   }
 }
 
+/** Makes an authenticated API request to the specified endpoint and returns the parsed response data of type T. */
 async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -26,22 +27,13 @@ async function apiRequest<T>(
   }
 
   try {
-    // forceRefresh: false (the default) — Amplify automatically refreshes the
-    // access/ID token with the refresh token when it has expired, so callers
-    // don't need to do this manually. If the refresh token itself is expired,
-    // fetchAuthSession() throws, the request proceeds without a token, the API
-    // returns 401, and RequireAuth redirects the user to /login for a fresh
-    // sign-in. This is the correct HIPAA session-termination behaviour.
     const session = await fetchAuthSession({ forceRefresh: false });
-    // Use the ID token so the backend can read the user's real email, name,
-    // and custom:role attributes directly from the JWT claims.
     const token = session.tokens?.idToken?.toString();
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
   } catch {
-    // fetchAuthSession() threw — refresh token expired or no session.
-    // Proceed without a token; the API will return 401 which callers handle.
+    // not authenticated — request proceeds without a token
   }
 
   const config: RequestInit = {

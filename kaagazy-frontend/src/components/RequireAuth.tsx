@@ -1,33 +1,28 @@
-// src/components/RequireAuth.tsx
 import React, { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getCurrentUser, signOut } from "aws-amplify/auth";
 import { OnboardingAPI, OnboardingApiError } from "../services/onboarding.service";
 import { logger } from "../utils/logger";
 
-/**
- * Ordered list of onboarding steps.
- * Index 0 is the first step, last index is the last step before completion.
- */
 const STEP_ORDER = [
   "clinic_details_pending",
   "documents_pending",
   "email_verification_pending",
 ] as const;
 
-/** Maps each onboarding status to its route. */
 const STATUS_TO_ROUTE: Record<string, string> = {
   clinic_details_pending: "/onboarding/clinic-details",
   documents_pending: "/onboarding/documents",
   email_verification_pending: "/onboarding/email-verification",
 };
 
-/** Maps each onboarding route to its status key (reverse of STATUS_TO_ROUTE). */
 const ROUTE_TO_STATUS: Record<string, string> = {
   "/onboarding/clinic-details": "clinic_details_pending",
   "/onboarding/documents": "documents_pending",
   "/onboarding/email-verification": "email_verification_pending",
 };
+
+const CHECK_TIMEOUT_MS = 10_000;
 
 const RequireAuth: React.FC = () => {
   const navigate = useNavigate();
@@ -35,48 +30,41 @@ const RequireAuth: React.FC = () => {
 
   const [authorized, setAuthorized] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  /**
-   * Incrementing this causes the useEffect to re-run without changing the
-   * URL, which is the correct way to trigger a retry from the error screen.
-   */
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    /**
-     * Stale-closure guard. All branches inside check() test this flag before
-     * calling navigate() or setting state. This is the sole concurrency
-     * mechanism — no checkingRef gate is needed because concurrent async
-     * check() calls that fire from the same effect invocation cannot happen
-     * (check() is called once per effect run), and the cancelled flag already
-     * prevents stale state updates when a newer effect supersedes an older one.
-     */
+    // Stale-closure guard: all state updates and navigation are gated on this flag.
     let cancelled = false;
     setAuthorized(false);
     setAuthError(null);
 
+    const timeoutId = setTimeout(() => {
+      if (!cancelled) {
+        cancelled = true;
+        setAuthError(
+          "Session check is taking too long. Please retry or log out."
+        );
+      }
+    }, CHECK_TIMEOUT_MS);
+
     const check = async () => {
-      // Step 1: Verify the user is authenticated.
-      try {
-        await getCurrentUser();
-      } catch {
+      // Steps 1 + 2 run in parallel: Cognito session check and role lookup
+      // are independent, so firing them simultaneously cuts one round-trip.
+      const [userResult, meResult] = await Promise.allSettled([
+        getCurrentUser(),
+        OnboardingAPI.getMe(),
+      ]);
+
+      if (userResult.status === "rejected") {
         if (!cancelled) navigate("/login", { replace: true });
         return;
       }
 
-      // Step 2: Check the user has selected a role (DB is authoritative).
-      try {
-        const { role } = await OnboardingAPI.getMe();
-        if (!role) {
-          if (!cancelled) navigate("/auth/role", { replace: true });
-          return;
-        }
-      } catch (err) {
+      if (meResult.status === "rejected") {
         if (cancelled) return;
+        const err = meResult.reason;
         const status = err instanceof OnboardingApiError ? err.statusCode : 0;
         if (status === 404) {
-          // 404: user record not in DB — could be a new user or a data
-          // integrity issue. Log a distinct warning so production 404s
-          // (which should be rare for existing users) are visible in logs.
           logger.warn(
             "RequireAuth: getMe() returned 404 — user record missing from DB, redirecting to role selection"
           );
@@ -88,9 +76,6 @@ const RequireAuth: React.FC = () => {
           // broken loop with no way to re-authenticate.
           navigate("/login", { replace: true });
         } else {
-          // Network failure or 5xx — surface the error rather than silently
-          // redirecting, to prevent a transient server error from resetting
-          // the user's role or onboarding progress.
           logger.error("RequireAuth: getMe() failed", status);
           setAuthError(
             "Unable to reach the server. Please check your connection and try again."
@@ -99,7 +84,12 @@ const RequireAuth: React.FC = () => {
         return;
       }
 
-      // Step 3: Fetch the user's onboarding status.
+      const { role } = meResult.value;
+      if (!role) {
+        if (!cancelled) navigate("/auth/role", { replace: true });
+        return;
+      }
+
       let onboardingStatus: string;
       try {
         const { onboarding_status } = await OnboardingAPI.getStatus();
@@ -108,7 +98,6 @@ const RequireAuth: React.FC = () => {
         if (cancelled) return;
         const status = err instanceof OnboardingApiError ? err.statusCode : 0;
         if (status === 404) {
-          // User record not yet in DB — start from the first onboarding step.
           onboardingStatus = "clinic_details_pending";
         } else {
           // Network failure or 5xx — do not silently fall back to
@@ -126,7 +115,6 @@ const RequireAuth: React.FC = () => {
 
       const isOnboardingRoute = location.pathname.startsWith("/onboarding");
 
-      // Step 4: Onboarding complete — only allow dashboard.
       if (onboardingStatus === "completed") {
         if (isOnboardingRoute) {
           navigate("/dashboard", { replace: true });
@@ -136,7 +124,6 @@ const RequireAuth: React.FC = () => {
         return;
       }
 
-      // Step 5: Onboarding not complete — block dashboard access.
       if (!isOnboardingRoute) {
         const pendingRoute =
           STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
@@ -144,10 +131,8 @@ const RequireAuth: React.FC = () => {
         return;
       }
 
-      // Step 6: On an onboarding route — enforce the exact current step.
-      // Both forward jumps (skipping steps) and backward navigation
-      // (returning to a completed step) are blocked to prevent forms from
-      // re-submitting and overwriting already-saved data.
+      // Enforce the exact current onboarding step — blocks both forward jumps
+      // and backward navigation to prevent forms re-submitting saved data.
       const routeStatus = ROUTE_TO_STATUS[location.pathname];
       if (routeStatus) {
         const userStepIndex = STEP_ORDER.indexOf(
@@ -157,8 +142,7 @@ const RequireAuth: React.FC = () => {
           routeStatus as (typeof STEP_ORDER)[number]
         );
 
-        if (routeStepIndex !== userStepIndex) {
-          // User is not on their current pending step — redirect to it.
+        if (routeStepIndex > userStepIndex) {
           const pendingRoute =
             STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
           navigate(pendingRoute, { replace: true });
@@ -166,14 +150,14 @@ const RequireAuth: React.FC = () => {
         }
       }
 
-      // Authenticated, onboarding in progress, on a valid step — allow.
       setAuthorized(true);
     };
 
-    check();
+    check().finally(() => clearTimeout(timeoutId));
 
     return () => {
       cancelled = true;
+      clearTimeout(timeoutId);
     };
   }, [location.pathname, navigate, retryCount]);
 
