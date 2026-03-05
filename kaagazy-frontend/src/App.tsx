@@ -11,6 +11,7 @@ import ClinicDetailsPage from "./pages/onboarding/ClinicDetailsPage";
 import DocumentUploadPage from "./pages/onboarding/DocumentUploadPage";
 import EmailVerificationPage from "./pages/onboarding/EmailVerificationPage";
 import RequireAuth from "./components/RequireAuth";
+import ClinicalVisitPage from "./pages/visit/ClinicalVisitPage";
 
 const App: React.FC = () => {
   return (
@@ -36,6 +37,9 @@ const App: React.FC = () => {
           />
           <Route path="/dashboard" element={<DashboardPage />} />
         </Route>
+
+        {/* Standalone visit page — no auth required */}
+        <Route path="/visit" element={<ClinicalVisitPage />} />
 
         {/* Default redirect */}
         <Route path="/" element={<Navigate to="/login" replace />} />
