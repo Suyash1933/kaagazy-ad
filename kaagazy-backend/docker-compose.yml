@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: kaagazy_db
+    environment:
+      POSTGRES_USER: kaagazy
+      POSTGRES_PASSWORD: kaagazy_pw
+      POSTGRES_DB: kaagazy_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - kaagazy_pgdata:/var/lib/postgresql/data
+
+volumes:
+  kaagazy_pgdata:
