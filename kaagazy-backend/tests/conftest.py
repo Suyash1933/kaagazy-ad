@@ -18,9 +18,8 @@ from app.modules.user.schemas import OnboardingStatus, UserRole
 # Stubs removed - using real models from app module imports
 
 
-# Use the same dev database for tests
-# In production, you'd point this to a separate test database
-engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
+TEST_DATABASE_URL = settings.DATABASE_URL.replace("/kaagazy_dev", "/kaagazy_test")
+engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
