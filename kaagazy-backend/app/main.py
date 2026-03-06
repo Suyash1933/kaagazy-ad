@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.api.v1.endpoints import onboarding, patients
+from app.api.v1.endpoints import allergies, onboarding, patients
 from app.core.config import settings
 from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS
 from app.core.db import Base, engine
@@ -183,6 +183,21 @@ def _apply_migrations() -> None:
         """)
         )
 
+        # ── Step 3b: allergies table ────────────────────────────────────────
+        # Convert severity → VARCHAR (adds Life-Threatening support without
+        # requiring ALTER TYPE ADD VALUE on the native PG enum).
+        conn.execute(
+            text(
+                "ALTER TABLE allergies ALTER COLUMN severity TYPE VARCHAR USING severity::VARCHAR"
+            )
+        )
+        # New reaction_type column — no-op if the column already exists.
+        conn.execute(
+            text(
+                "ALTER TABLE allergies ADD COLUMN IF NOT EXISTS reaction_type VARCHAR(50)"
+            )
+        )
+
         # ── Step 4: Drop now-unused PostgreSQL enum types ───────────────────
         # Columns were converted to VARCHAR in step 2, but column DEFAULTs can
         # still hold a reference to the old enum type. Reset them to plain string
@@ -194,6 +209,7 @@ def _apply_migrations() -> None:
         )
         conn.execute(text("DROP TYPE IF EXISTS user_role"))
         conn.execute(text("DROP TYPE IF EXISTS onboarding_status_enum"))
+        conn.execute(text("DROP TYPE IF EXISTS allergy_severity_enum"))
 
     logger.info("Schema migrations applied")
 
@@ -249,6 +265,7 @@ app.add_middleware(
 
 # Include Routers
 app.include_router(patients.router, prefix="/api/v1", tags=["patients"])
+app.include_router(allergies.router, prefix="/api/v1", tags=["allergies"])
 app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
 
 

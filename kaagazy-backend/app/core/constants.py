@@ -20,6 +20,9 @@ AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
 
 PATIENTS_ROUTE = "/patients"
 PATIENT_DETAIL_ROUTE = "/patients/{patient_id}"
+ALLERGY_ROUTE = "/patients/{patient_id}/allergies"
+ALLERGY_DETAIL_ROUTE = "/patients/{patient_id}/allergies/{allergy_id}"
+DRUG_CHECK_ROUTE = "/patients/{patient_id}/allergies/check-drug"
 
 # ── HTTP / Exception Codes ────────────────────────────────────────────────────
 

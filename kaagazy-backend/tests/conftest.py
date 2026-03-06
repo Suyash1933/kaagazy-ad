@@ -173,6 +173,8 @@ def _create_patient(client, data=None):
         "date_of_birth": "1990-01-01",
         "gender": "Male",
         "clinic_id": "22222222-2222-2222-2222-222222222222",
+        "contact_number": "+919999999999",
     }
     resp = client.post("/api/v1/patients", json=payload)
+    assert resp.status_code == 201, resp.json()
     return resp.json()["data"]["patient_id"]
