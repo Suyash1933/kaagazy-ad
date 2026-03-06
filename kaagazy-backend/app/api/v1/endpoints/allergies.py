@@ -31,7 +31,7 @@ def create_allergy(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    record = allergy_service.create(db=db, patient_id=patient_id, data=allergy_in)
+    record = allergy_service.create(db=db, patient_id=patient_id, data=allergy_in, created_by=current_user.user_id)
     return BaseAPIResponse(success=True, data=record, timestamp=utcnow())
 
 

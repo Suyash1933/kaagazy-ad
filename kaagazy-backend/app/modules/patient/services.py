@@ -552,10 +552,10 @@ _SEVERITY_ORDER = case(
 
 class AllergyService:
     def create(
-        self, db: Session, patient_id: UUID, data: AllergyCreate
+        self, db: Session, patient_id: UUID, data: AllergyCreate, created_by: UUID | None = None
     ) -> Allergy:
         _get_patient_or_404(db, patient_id)
-        record = Allergy(**data.model_dump(), patient_id=patient_id)
+        record = Allergy(**data.model_dump(), patient_id=patient_id, created_by=created_by)
         db.add(record)
         db.commit()
         db.refresh(record)
