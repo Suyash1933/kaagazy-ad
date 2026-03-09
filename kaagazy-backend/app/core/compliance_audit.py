@@ -1,29 +1,8 @@
 """Compliance-grade audit logging for patient data access (PHI).
 
-This module is ADDITIVE to the existing app/core/audit.py (which handles
-system-level events like CREATE/UPDATE/FINALIZE).
-
-compliance_audit_logs captures the FULL compliance surface:
-  - SELECT  — every read of patient data (for HIPAA/audit readiness)
-  - INSERT  — record creation
-  - UPDATE  — mutations with before/after field change log
-  - DELETE  — deletions
-  - FINALIZE — clinical finalizations
-  - CONFLICT — optimistic-lock conflicts (success=False)
-  - FAILED  — any failed operation with error context (success=False)
-
-Key design principles:
-  1. Independent session — never joins or rolls back the caller's transaction.
-  2. Never raises — a broken audit path MUST NOT cascade into a failed business
-     operation.  All exceptions are caught and logged to the application logger.
-  3. PHI segregation — callers are responsible for passing only non-PHI content
-     in the changes dict.  See visit/service.py _build_change_log() for the
-     standard approach (PHI text fields get the string "modified").
-  4. No FK on patient_id — the audit record is immutable and must survive
-     patient deletions.  A DB-level FK would allow cascade-deletion of the
-     audit trail, which violates legal retention requirements.
-  5. JSONB changes — indexed in PostgreSQL; supports partial-path queries for
-     compliance investigations.
+Additive to app/core/audit.py — captures SELECT/INSERT/UPDATE/DELETE/FINALIZE/CONFLICT.
+Uses an independent session; never raises; no FK on patient_id (audit records must
+survive patient deletions per legal retention requirements).
 """
 
 import logging
@@ -104,17 +83,7 @@ def write_compliance_log(
     changes: Optional[dict[str, Any]] = None,
     success: bool = True,
 ) -> None:
-    """Persist a compliance audit entry.
-
-    Args are keyword-only to prevent argument transposition bugs at call sites.
-
-    Uses an independent SessionLocal() so this function:
-      - NEVER joins the caller's transaction
-      - NEVER rolls back the caller's transaction on failure
-      - Has zero impact on the business operation's latency (no two-phase commit)
-
-    On failure: logs the error at ERROR level and returns silently.
-    """
+    """Persist a compliance audit entry in an independent session. Never raises."""
     from app.core.db import SessionLocal  # local import avoids circular dep
 
     audit_db = SessionLocal()

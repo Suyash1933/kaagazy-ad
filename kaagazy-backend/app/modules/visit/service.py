@@ -1,25 +1,4 @@
-"""Visit service — orchestration layer.
-
-PR-1:  Class skeleton.
-PR-2:  create_visit  (POST /visits)
-PR-3:  patch_soap    (PATCH /visits/{id})
-PR-4:  finalize_visit (POST /visits/{id}/finalize)
-PR-5:  get_patient_visits (GET /patients/{id}/visits)
-PR-6:  get_visit_summary  (GET /visits/{id}/summary)
-PR-A3: Optimistic-lock conflict detection in patch_soap.
-PR-A4: Compliance audit (SELECT / INSERT / UPDATE / FINALIZE / CONFLICT)
-       in every mutating and read method.
-
-Audit strategy:
-  - Both systems are written: write_audit_log (system-level) + write_compliance_log
-    (PHI compliance).  They use independent sessions and never affect the business
-    transaction.
-  - PHI text fields (chief_complaint, HPI, etc.) are logged as "modified" without
-    their content.  Non-PHI fields (status, dates) include before/after values.
-  - Conflict attempts (sync_version mismatch) are logged with success=False BEFORE
-    the HTTPException is raised, so the audit entry always lands even when the
-    request is rejected.
-"""
+"""Visit service — orchestration layer."""
 
 import logging
 from datetime import datetime, timezone
@@ -52,13 +31,12 @@ from app.modules.visit.schemas import (
 
 logger = logging.getLogger(__name__)
 
-# ── PHI field set — values are never stored verbatim in audit logs ─────────────
-# Changes to these fields are logged as the string "modified" (not the content).
+# PHI fields — stored as "modified" in audit logs, never verbatim.
 _PHI_TEXT_FIELDS: frozenset[str] = frozenset(
     {
         "chief_complaint",
-        "subjective",        # PR-9: S in SOAP
-        "objective",         # PR-9: O in SOAP
+        "subjective",
+        "objective",
         "history_present_illness",
         "physical_examination",
         "assessment",
@@ -67,9 +45,6 @@ _PHI_TEXT_FIELDS: frozenset[str] = frozenset(
         "notes",
     }
 )
-
-
-# ── Internal helpers ───────────────────────────────────────────────────────────
 
 
 def _calculate_bmi(
@@ -99,15 +74,7 @@ def _calculate_bmi(
 
 
 def _build_change_log(visit: Visit, updates: dict[str, Any]) -> dict[str, Any]:
-    """Build a changes dict safe for compliance audit storage.
-
-    PHI text fields  → stored as the string "modified" (no content).
-    Non-PHI fields   → stored as {"from": old_value, "to": new_value}.
-
-    This preserves a complete audit trail of which fields changed and their
-    non-sensitive before/after values, while preventing PHI accumulation in
-    the audit table.
-    """
+    """Build audit change dict: PHI fields → "modified", others → {from, to}."""
     result: dict[str, Any] = {}
     for field, new_val in updates.items():
         if field in _PHI_TEXT_FIELDS:
@@ -121,27 +88,17 @@ def _build_change_log(visit: Visit, updates: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-# ── PR-6: SOAP/Vitals summary formatters ──────────────────────────────────────
-
-
 def _format_soap_summary(visit: Visit) -> str:
-    """Produce a structured plain-text SOAP note from stored fields.
-
-    PR-9: subjective and objective are the canonical SOAP S/O fields.
-    history_present_illness and physical_examination are kept as legacy
-    fallbacks shown only when the newer fields are absent.
-    """
+    """Produce a structured plain-text SOAP note from stored fields."""
     sections = []
     if visit.chief_complaint:
         sections.append(f"Chief Complaint:\n{visit.chief_complaint}")
-    # S — prefer subjective; fall back to history_present_illness
     if visit.subjective:
         sections.append(f"Subjective:\n{visit.subjective}")
     elif visit.history_present_illness:
         sections.append(
             f"History of Present Illness:\n{visit.history_present_illness}"
         )
-    # O — prefer objective; fall back to physical_examination
     if visit.objective:
         sections.append(f"Objective:\n{visit.objective}")
     elif visit.physical_examination:
@@ -180,13 +137,7 @@ def _format_vitals_summary(vitals: Optional[Vitals]) -> Optional[str]:
     return " | ".join(parts) if parts else None
 
 
-# ── Service class ──────────────────────────────────────────────────────────────
-
-
 class VisitService:
-    """Stateless service; all state lives in the DB session passed per call."""
-
-    # ── PR-2 + PR-A4: Create visit ────────────────────────────────────────────
 
     def create_visit(
         self,
@@ -194,15 +145,6 @@ class VisitService:
         data: VisitWithVitalsCreate,
         created_by: UUID,
     ) -> VisitWithVitalsResponse:
-        """Create a visit (always Draft) with an optional simultaneous vitals record.
-
-        Validation:
-          - patient must exist
-          - doctor must exist and have role == 'Doctor'
-
-        Transaction: single commit wraps both visit and vitals inserts.
-        Audit: INSERT entry written in independent sessions after commit.
-        """
         if not repository.patient_exists(db, data.patient_id):
             raise HTTPException(status_code=404, detail="Patient not found")
 
@@ -217,10 +159,10 @@ class VisitService:
             doctor_id=data.doctor_id,
             visit_date=data.visit_date,
             status=VisitStatus.DRAFT,
-            visit_type=data.visit_type,           # PR-9
+            visit_type=data.visit_type,
             chief_complaint=data.chief_complaint,
-            subjective=data.subjective,           # PR-9: S in SOAP
-            objective=data.objective,             # PR-9: O in SOAP
+            subjective=data.subjective,
+            objective=data.objective,
             history_present_illness=data.history_present_illness,
             physical_examination=data.physical_examination,
             assessment=data.assessment,
@@ -259,7 +201,6 @@ class VisitService:
         if vitals_orm:
             db.refresh(vitals_orm)
 
-        # ── Dual audit (independent sessions — never affect business tx) ──────
         write_audit_log(
             db,
             user_id=created_by,
@@ -284,8 +225,6 @@ class VisitService:
             vitals=VitalsResponse.model_validate(vitals_orm) if vitals_orm else None,
         )
 
-    # ── PR-3 + PR-A3 + PR-A4: SOAP PATCH with conflict detection ─────────────
-
     def patch_soap(
         self,
         db: Session,
@@ -293,27 +232,12 @@ class VisitService:
         data: SoapPatchUpdate,
         updated_by: UUID,
     ) -> VisitResponse:
-        """Partially update SOAP narrative fields with optimistic-lock protection.
-
-        Conflict detection (PR-A3):
-          If the client sends sync_version AND the DB version has advanced,
-          return HTTP 409 and log a CONFLICT audit entry (success=False).
-
-          Clients that do NOT send sync_version bypass conflict detection —
-          this preserves backward compatibility with legacy clients.
-
-        Blocked on Finalized visits.
-        Status changes are deliberately excluded — use /finalize.
-        """
         visit = repository.get_visit_by_id(db, visit_id)
         if visit is None:
             raise HTTPException(status_code=404, detail="Visit not found")
 
-        # ── Optimistic lock check ─────────────────────────────────────────────
         if data.sync_version is not None and visit.sync_version is not None:
             if data.sync_version != visit.sync_version:
-                # Log the conflict attempt BEFORE raising — the audit entry
-                # must land even when the request is ultimately rejected.
                 write_compliance_log(
                     user_id=updated_by,
                     action="CONFLICT",
@@ -342,7 +266,6 @@ class VisitService:
                 detail="Cannot update a finalized visit",
             )
 
-        # Build update set — exclude the conflict-detection token (not a DB column)
         soap_updates = {
             k: v
             for k, v in data.model_dump(exclude={"sync_version"}).items()
@@ -354,10 +277,8 @@ class VisitService:
                 detail="No fields provided for update",
             )
 
-        # Capture before-state for compliance audit (PHI fields: flag only)
         change_log = _build_change_log(visit, soap_updates)
 
-        # Increment optimistic-lock version + update sync timestamp
         soap_updates["sync_version"] = (visit.sync_version or 0) + 1
         soap_updates["last_synced_at"] = datetime.now(timezone.utc)
 
@@ -365,7 +286,6 @@ class VisitService:
         db.commit()
         db.refresh(visit)
 
-        # ── Dual audit ────────────────────────────────────────────────────────
         write_audit_log(
             db,
             user_id=updated_by,
@@ -387,8 +307,6 @@ class VisitService:
 
         return VisitResponse.model_validate(visit)
 
-    # ── PR-4 + PR-A4: Finalize ────────────────────────────────────────────────
-
     def finalize_visit(
         self,
         db: Session,
@@ -397,13 +315,6 @@ class VisitService:
         user_role: str,
         user_email: str,
     ) -> VisitResponse:
-        """Set visit status to Finalized.
-
-        Role enforcement: only users with role == 'Doctor' may finalize.
-        Enforced at the service layer — independent of any frontend check.
-
-        Guards: already-finalized (409), cancelled (409).
-        """
         if user_role != "Doctor":
             raise HTTPException(
                 status_code=403,
@@ -427,7 +338,6 @@ class VisitService:
         db.commit()
         db.refresh(visit)
 
-        # ── Dual audit ────────────────────────────────────────────────────────
         write_audit_log(
             db,
             user_id=user_id,
@@ -453,8 +363,6 @@ class VisitService:
 
         return VisitResponse.model_validate(visit)
 
-    # ── PR-5 + PR-A4: Patient visit history ───────────────────────────────────
-
     def get_patient_visits(
         self,
         db: Session,
@@ -463,11 +371,6 @@ class VisitService:
         page_size: int,
         user_id: UUID,
     ) -> VisitHistoryResponse:
-        """Return a paginated, DESC-sorted visit list for a patient.
-
-        Compliance: logs a SELECT audit entry for every call (HIPAA requirement).
-        user_id is required to populate the compliance audit entry.
-        """
         from app.modules.patient.models import Patient
 
         if (
@@ -483,7 +386,6 @@ class VisitService:
             db, patient_id, skip=skip, limit=page_size
         )
 
-        # ── SELECT audit — metadata only, no PHI payload ─────────────────────
         write_compliance_log(
             user_id=user_id,
             action="SELECT",
@@ -500,21 +402,13 @@ class VisitService:
             meta=VisitHistoryMeta(total=total, page=page, page_size=page_size),
         )
 
-    # ── PR-6 + PR-A4: Summary ─────────────────────────────────────────────────
-
     def get_visit_summary(
         self, db: Session, visit_id: UUID, user_id: UUID
     ) -> VisitSummaryResponse:
-        """Generate a structured SOAP summary — read-only.
-
-        Compliance: logs a SELECT audit entry for the visit read.
-        user_id is required to populate the compliance audit entry.
-        """
         visit = repository.get_visit_by_id(db, visit_id)
         if visit is None:
             raise HTTPException(status_code=404, detail="Visit not found")
 
-        # ── SELECT audit ──────────────────────────────────────────────────────
         write_compliance_log(
             user_id=user_id,
             action="SELECT",

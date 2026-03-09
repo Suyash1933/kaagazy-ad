@@ -1,15 +1,4 @@
-"""SQLAlchemy ORM models for Visit and Vitals.
-
-PR-1: Module skeleton — defines the visits and vitals tables.
-Tables are created via Base.metadata.create_all() on application startup.
-No Alembic migration required for the initial table creation.
-
-Design notes:
-- Enums stored as VARCHAR (native_enum=False) — consistent with User.role pattern.
-- finalized_by has a separate FK to users.user_id from doctor_id; no SA relationship
-  is defined for these FKs to avoid ambiguous-join errors.
-- bmi is a plain nullable column; value is computed in Python before insert/update.
-"""
+"""SQLAlchemy ORM models for Visit and Vitals."""
 
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -39,10 +28,6 @@ class Visit(Base):
     visit_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
     patient_id = Column(
         PG_UUID(as_uuid=True),
-        # PR-A7: RESTRICT — cannot delete a patient who has visits.
-        # NOTE: ON DELETE NO ACTION (the previous default) is functionally
-        # identical for non-deferrable constraints in PostgreSQL.  The migration
-        # in _apply_migrations() makes this explicit for new deployments.
         ForeignKey("patients.patient_id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
@@ -64,7 +49,6 @@ class Visit(Base):
         default=VisitStatus.DRAFT.value,
     )
 
-    # PR-9: encounter type (OPD / IPD / Emergency / Follow-up / Teleconsult)
     visit_type = Column(
         SAEnum(
             VisitType,
@@ -74,11 +58,8 @@ class Visit(Base):
         nullable=True,
     )
 
-    # SOAP fields — all optional at DB level; presence enforced in service layer
     chief_complaint = Column(Text, nullable=True)
-    # PR-9: S — Subjective (patient-reported symptoms, HPI)
     subjective = Column(Text, nullable=True)
-    # PR-9: O — Objective (clinician observations, physical exam)
     objective = Column(Text, nullable=True)
     history_present_illness = Column(Text, nullable=True)
     physical_examination = Column(Text, nullable=True)
@@ -108,11 +89,8 @@ class Visit(Base):
 
     vitals = relationship("Vitals", back_populates="visit", uselist=False)
 
-    # ── PR-8: Offline sync fields (all nullable — safe ADD COLUMN on live table) ──
-    # Added via _apply_migrations() in main.py so existing rows get NULL defaults.
-    # sync_version is seeded to 1 on new rows via server_default.
     sync_version = Column(Integer, nullable=True)
-    sync_status = Column(String(20), nullable=True)   # e.g. "pending", "synced"
+    sync_status = Column(String(20), nullable=True)
     device_id = Column(PG_UUID(as_uuid=True), nullable=True)
     last_synced_at = Column(DateTime(timezone=True), nullable=True)
 
@@ -123,7 +101,6 @@ class Vitals(Base):
     vital_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
     visit_id = Column(
         PG_UUID(as_uuid=True),
-        # PR-A7: CASCADE — deleting a visit also deletes its vitals record.
         ForeignKey("visits.visit_id", ondelete="CASCADE"),
         nullable=False,
         index=True,
@@ -161,9 +138,7 @@ class Vitals(Base):
         ),
         nullable=True,
     )
-    # Computed by Python before insert/update; not a PostgreSQL GENERATED column
-    # to avoid complexity with unit conversions across kg/lbs and cm/inches.
-    bmi = Column(Numeric(4, 1), nullable=True)
+    bmi = Column(Numeric(4, 1), nullable=True)  # computed in Python before insert/update
 
     recorded_at = Column(
         DateTime(timezone=True),

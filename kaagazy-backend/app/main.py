@@ -9,20 +9,19 @@ from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.v1.endpoints import onboarding, patients
-from app.modules.visit.router import router as visits_router  # PR-1
+from app.modules.visit.router import router as visits_router
 from app.core.config import settings
 from app.core.db import Base, engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import setup_logging
-from app.core.logging_context import set_ip_address, set_request_id, set_user_id  # PR-A1
+from app.core.logging_context import set_ip_address, set_request_id, set_user_id
 
-# Import models so they are registered with Base.metadata
 from app.core import audit as audit_models  # noqa: F401
-from app.core import compliance_audit as compliance_audit_models  # noqa: F401  # PR-A2
+from app.core import compliance_audit as compliance_audit_models  # noqa: F401
 from app.modules.patient import models  # noqa: F401
 from app.modules.user import models as user_models  # noqa: F401
 from app.modules.clinic import models as clinic_models  # noqa: F401
-from app.modules.visit import models as visit_models  # noqa: F401  # PR-1
+from app.modules.visit import models as visit_models  # noqa: F401
 
 setup_logging(settings.LOG_LEVEL)
 logger = logging.getLogger(__name__)
@@ -43,7 +42,7 @@ class RequestLoggingMiddleware:
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         set_request_id(request_id)
         set_user_id("")
-        set_ip_address(request.client.host if request.client else "")  # PR-A1
+        set_ip_address(request.client.host if request.client else "")
 
         logger.info(
             "Request started",
@@ -81,25 +80,10 @@ class RequestLoggingMiddleware:
 
 
 def _apply_migrations() -> None:
-    """
-    Apply incremental schema changes that SQLAlchemy's create_all cannot handle
-    (adding/removing columns, type changes on already-existing tables).
-    Every statement uses IF EXISTS / IF NOT EXISTS so it is safe to run on
-    every startup — it becomes a no-op once the schema is up to date.
-
-    Order matters:
-      1. Add missing columns first (so later steps can safely reference them).
-      2. Convert native enum columns → VARCHAR before touching their data
-         (PostgreSQL won't let you assign text back to an enum column directly).
-      3. Data fixes on the now-VARCHAR columns (no cast gymnastics needed).
-      4. Drop the old PostgreSQL enum types (no columns reference them anymore).
-    """
+    """Incremental schema changes that create_all cannot handle. Idempotent on every startup."""
     with engine.begin() as conn:
-        # ── Step 1: Structural column additions ─────────────────────────────
-        # Drop onboarding_status from users (moved to clinics).
         conn.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS onboarding_status"))
 
-        # onboarding_status on clinics — stored as VARCHAR, not a native PG enum.
         conn.execute(
             text("""
             ALTER TABLE clinics
@@ -108,7 +92,6 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # Document S3 URL columns.
         conn.execute(
             text(
                 "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_aadhar_url VARCHAR(500)"
@@ -130,15 +113,7 @@ def _apply_migrations() -> None:
             )
         )
 
-        # ── Step 2: Convert native PostgreSQL enum columns → VARCHAR ────────
-        # Models now use native_enum=False so SQLAlchemy validates enums in
-        # Python rather than relying on PG's native enum type. This eliminates
-        # a reflection bug: create_all reflects the old PG enum labels and caches
-        # them in _object_lookup, making new title-case values unreadable even
-        # after ALTER TYPE ADD VALUE succeeds.
-        #
-        # Casting any enum value to VARCHAR is always valid in PostgreSQL, and
-        # casting VARCHAR to VARCHAR is a no-op — so both statements are idempotent.
+        # Convert native enum columns → VARCHAR (idempotent; no-op if already VARCHAR).
         conn.execute(
             text("ALTER TABLE users ALTER COLUMN role TYPE VARCHAR USING role::VARCHAR")
         )
@@ -150,10 +125,7 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # ── Step 3: Data fixes ───────────────────────────────────────────────
-        # Columns are VARCHAR now — plain string comparison, no enum casts.
-
-        # users.role: old uppercase names → title-case values Python expects.
+        # Normalise enum values to the casing Python expects.
         conn.execute(
             text("""
             UPDATE users
@@ -167,7 +139,6 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # clinics.onboarding_status: old names → current lowercase values.
         conn.execute(
             text("""
             UPDATE clinics
@@ -186,10 +157,7 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # ── Step 4: Drop now-unused PostgreSQL enum types ───────────────────
-        # Columns were converted to VARCHAR in step 2, but column DEFAULTs can
-        # still hold a reference to the old enum type. Reset them to plain string
-        # literals first, then the DROP has no remaining dependents.
+        # Drop old PG enum types (reset DEFAULTs first to remove dependencies).
         conn.execute(
             text(
                 "ALTER TABLE clinics ALTER COLUMN onboarding_status SET DEFAULT 'documents_pending'"
@@ -198,17 +166,7 @@ def _apply_migrations() -> None:
         conn.execute(text("DROP TYPE IF EXISTS user_role"))
         conn.execute(text("DROP TYPE IF EXISTS onboarding_status_enum"))
 
-        # ── PR-A7: FK constraint corrections on visits and vitals ────────────
-        # visits → patients: RESTRICT (cannot delete patient who has visits).
-        # vitals → visits:   CASCADE  (deleting a visit cleans up its vitals).
-        #
-        # SQLAlchemy create_all generates ON DELETE NO ACTION by default.
-        # These DO blocks find the SA-generated constraint name and upgrade it.
-        #
-        # Safety: RESTRICT ≈ NO ACTION for non-deferrable PG constraints.
-        # Brief ShareRowExclusive lock is acquired; run during maintenance window
-        # on tables with heavy write load in production.
-        # The IF FOUND guard makes each block a no-op on subsequent startups.
+        # Upgrade FK rules: visits→patients RESTRICT, vitals→visits CASCADE.
         conn.execute(
             text("""
             DO $$
@@ -256,11 +214,6 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # ── PR-9: SOAP alignment columns on visits ───────────────────────────
-        # visit_type: encounter categorisation (OPD/IPD/Emergency/Follow-up/Teleconsult)
-        # subjective: S in SOAP — patient-reported symptoms / HPI
-        # objective:  O in SOAP — clinician observations / physical exam findings
-        # All nullable; safe no-op on subsequent startups via IF NOT EXISTS.
         conn.execute(
             text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS visit_type VARCHAR(20)")
         )
@@ -271,10 +224,6 @@ def _apply_migrations() -> None:
             text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS objective TEXT")
         )
 
-        # ── PR-8: Offline sync columns on visits ────────────────────────────
-        # All columns are nullable — PostgreSQL adds them with an instant metadata
-        # update (no row rewrite, no table lock) for nullable columns on PG 11+.
-        # IF NOT EXISTS makes every startup a safe no-op once applied.
         conn.execute(
             text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS sync_version INTEGER")
         )
@@ -296,36 +245,8 @@ def _apply_migrations() -> None:
     logger.info("Schema migrations applied")
 
 
-# ── PR-A6: Concurrent index creation ──────────────────────────────────────────
-# CREATE INDEX CONCURRENTLY cannot run inside any transaction block.
-# We use an AUTOCOMMIT connection so each statement executes outside a
-# transaction.  Individual failures are isolated — one bad index never
-# prevents the rest or blocks application startup.
-#
-# ⚠️  Production note: on tables with millions of rows the FIRST run of
-# CONCURRENTLY index creation can take several minutes.  On subsequent
-# startups it becomes an instant no-op (IF NOT EXISTS).
-# For large prod deployments run this as an offline maintenance script
-# before deploying, then the startup path is always a no-op.
-#
-# Index rationale:
-#   idx_patient_contact      — contact_number: 90-sec patient lookup goal
-#   idx_patient_name         — (last_name, first_name): name search
-#   idx_patient_sync         — server_updated_at: offline delta-sync queries
-#   idx_contact_aadhar       — aadhar_number: unique-but-named for traceability
-#   idx_visit_patient_date   — (patient_id, visit_date DESC): visit timeline
-#   idx_visit_doctor_date    — (doctor_id, visit_date DESC): doctor dashboard
-#   idx_audit_timestamp      — audit_logs.created_at: compliance date queries
-#   idx_compliance_audit_ts  — compliance_audit_logs.timestamp: same
-#   idx_compliance_patient   — compliance_audit_logs.patient_id: "who saw patient X"
-#
-# Skipped (tables not yet created):
-#   idx_appt_doctor_status  — appointments table (future sprint)
-#   idx_drug_generic_name   — drug_master table (future sprint)
-
-
 def _apply_concurrent_indexes() -> None:
-    """Create performance and compliance indexes using AUTOCOMMIT connections."""
+    """Create performance indexes using AUTOCOMMIT (CONCURRENTLY cannot run in a transaction)."""
     _INDEXES = [
         ("idx_patient_contact",     "patients",              "contact_number"),
         ("idx_patient_name",        "patients",              "last_name, first_name"),
@@ -337,8 +258,6 @@ def _apply_concurrent_indexes() -> None:
         ("idx_compliance_audit_ts", "compliance_audit_logs", "timestamp DESC"),
         ("idx_compliance_patient",  "compliance_audit_logs", "patient_id"),
     ]
-    # Note: table and column names here are 100% developer-controlled constants.
-    # There is no user input reaching this f-string.
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         for idx_name, table_name, columns in _INDEXES:
             try:
@@ -350,8 +269,6 @@ def _apply_concurrent_indexes() -> None:
                 )
                 logger.debug("Index ensured: %s on %s(%s)", idx_name, table_name, columns)
             except Exception:
-                # Log and continue — a missing index degrades performance but
-                # does NOT break correctness.  It will retry on next startup.
                 logger.warning(
                     "Could not create index %s on %s — will retry on next startup",
                     idx_name,
@@ -366,7 +283,6 @@ _AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Guard: AUTH_ENABLED=False is only permitted in known-safe local environments.
     if (
         not settings.AUTH_ENABLED
         and settings.ENVIRONMENT not in _AUTH_DISABLED_ALLOWED_ENVS
@@ -382,12 +298,8 @@ async def lifespan(app: FastAPI):
             settings.ENVIRONMENT,
         )
 
-    # 1. Create any brand-new tables (no-op for tables that already exist).
     Base.metadata.create_all(bind=engine)
-    # 2. Apply column-level changes to existing tables (runs in a transaction).
     _apply_migrations()
-    # 3. Create/verify performance + compliance indexes (AUTOCOMMIT — outside tx).
-    #    Each index uses IF NOT EXISTS so this is a no-op after first startup.
     _apply_concurrent_indexes()
     logger.info("Application startup complete")
     yield
@@ -416,10 +328,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include Routers
 app.include_router(patients.router, prefix="/api/v1", tags=["patients"])
 app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
-app.include_router(visits_router, prefix="/api/v1", tags=["visits"])  # PR-1
+app.include_router(visits_router, prefix="/api/v1", tags=["visits"])
 
 
 @app.get("/")

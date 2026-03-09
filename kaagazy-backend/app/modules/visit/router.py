@@ -1,15 +1,4 @@
-"""Visit API router.
-
-PR-1: Router skeleton registered in main.py.
-PR-2: POST   /visits
-PR-3: PATCH  /visits/{visit_id}
-PR-4: POST   /visits/{visit_id}/finalize
-PR-5: GET    /patients/{patient_id}/visits
-PR-6: GET    /visits/{visit_id}/summary
-
-All endpoints require a valid Cognito JWT (or mock in dev).
-Role enforcement for finalization is performed inside the service layer.
-"""
+"""Visit API router."""
 
 from datetime import datetime, timezone
 from uuid import UUID
@@ -37,9 +26,6 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# ── PR-2: Create visit ────────────────────────────────────────────────────────
-
-
 @router.post(
     "/visits",
     response_model=BaseAPIResponse[VisitWithVitalsResponse],
@@ -57,9 +43,6 @@ def create_visit(
     return BaseAPIResponse(success=True, data=result, timestamp=_now())
 
 
-# ── PR-3: SOAP partial update ─────────────────────────────────────────────────
-
-
 @router.patch(
     "/visits/{visit_id}",
     response_model=BaseAPIResponse[VisitResponse],
@@ -75,9 +58,6 @@ def patch_visit_soap(
         db=db, visit_id=visit_id, data=data, updated_by=current_user.user_id
     )
     return BaseAPIResponse(success=True, data=result, timestamp=_now())
-
-
-# ── PR-4: Finalization ────────────────────────────────────────────────────────
 
 
 @router.post(
@@ -100,9 +80,6 @@ def finalize_visit(
     return BaseAPIResponse(success=True, data=result, timestamp=_now())
 
 
-# ── PR-5: Patient visit history ───────────────────────────────────────────────
-
-
 @router.get(
     "/patients/{patient_id}/visits",
     response_model=BaseAPIResponse[VisitHistoryResponse],
@@ -120,9 +97,6 @@ def get_patient_visits(
         user_id=current_user.user_id,
     )
     return BaseAPIResponse(success=True, data=result, timestamp=_now())
-
-
-# ── PR-6: Visit summary ───────────────────────────────────────────────────────
 
 
 @router.get(
