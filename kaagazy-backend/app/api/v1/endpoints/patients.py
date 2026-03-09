@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, CurrentUser
+from app.core.compliance_audit import write_compliance_log  # PR-A5: SELECT audit
 from app.core.db import get_db
+from app.core.logging_context import get_ip_address  # PR-A5
 from app.core.responses import BaseAPIResponse
 from app.modules.patient.schemas import (
     PatientFullCreate,
@@ -50,6 +52,17 @@ def get_patient(
     db: Session = Depends(get_db),
 ):
     patient = patient_service.get_patient_full(db=db, patient_id=patient_id)
+    # PR-A5: Log every individual patient read for compliance (HIPAA audit trail).
+    # Non-blocking — failure here never affects the response to the caller.
+    write_compliance_log(
+        user_id=current_user.user_id,
+        action="SELECT",
+        table_name="patients",
+        record_id=patient_id,
+        patient_id=patient_id,
+        ip_address=get_ip_address(),
+        success=True,
+    )
     return BaseAPIResponse(success=True, data=patient, timestamp=_now())
 
 
@@ -66,6 +79,16 @@ def list_patients(
 ):
     patients = patient_service.get_patients(
         db=db, skip=skip, limit=limit, clinic_id=clinic_id
+    )
+    # PR-A5: Log list access — record_id is None for list operations.
+    write_compliance_log(
+        user_id=current_user.user_id,
+        action="SELECT",
+        table_name="patients",
+        record_id=None,
+        ip_address=get_ip_address(),
+        changes={"skip": skip, "limit": limit, "returned": len(patients)},
+        success=True,
     )
     return BaseAPIResponse(success=True, data=patients, timestamp=_now())
 

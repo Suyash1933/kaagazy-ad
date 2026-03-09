@@ -9,17 +9,20 @@ from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.v1.endpoints import onboarding, patients
+from app.modules.visit.router import router as visits_router  # PR-1
 from app.core.config import settings
 from app.core.db import Base, engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import setup_logging
-from app.core.logging_context import set_request_id, set_user_id
+from app.core.logging_context import set_ip_address, set_request_id, set_user_id  # PR-A1
 
 # Import models so they are registered with Base.metadata
 from app.core import audit as audit_models  # noqa: F401
+from app.core import compliance_audit as compliance_audit_models  # noqa: F401  # PR-A2
 from app.modules.patient import models  # noqa: F401
 from app.modules.user import models as user_models  # noqa: F401
 from app.modules.clinic import models as clinic_models  # noqa: F401
+from app.modules.visit import models as visit_models  # noqa: F401  # PR-1
 
 setup_logging(settings.LOG_LEVEL)
 logger = logging.getLogger(__name__)
@@ -40,6 +43,7 @@ class RequestLoggingMiddleware:
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         set_request_id(request_id)
         set_user_id("")
+        set_ip_address(request.client.host if request.client else "")  # PR-A1
 
         logger.info(
             "Request started",
@@ -194,7 +198,167 @@ def _apply_migrations() -> None:
         conn.execute(text("DROP TYPE IF EXISTS user_role"))
         conn.execute(text("DROP TYPE IF EXISTS onboarding_status_enum"))
 
+        # ── PR-A7: FK constraint corrections on visits and vitals ────────────
+        # visits → patients: RESTRICT (cannot delete patient who has visits).
+        # vitals → visits:   CASCADE  (deleting a visit cleans up its vitals).
+        #
+        # SQLAlchemy create_all generates ON DELETE NO ACTION by default.
+        # These DO blocks find the SA-generated constraint name and upgrade it.
+        #
+        # Safety: RESTRICT ≈ NO ACTION for non-deferrable PG constraints.
+        # Brief ShareRowExclusive lock is acquired; run during maintenance window
+        # on tables with heavy write load in production.
+        # The IF FOUND guard makes each block a no-op on subsequent startups.
+        conn.execute(
+            text("""
+            DO $$
+            DECLARE v_cname TEXT;
+            BEGIN
+                SELECT rc.constraint_name INTO v_cname
+                FROM information_schema.referential_constraints rc
+                JOIN information_schema.key_column_usage kcu
+                    ON kcu.constraint_name = rc.constraint_name
+                WHERE kcu.table_name = 'visits'
+                  AND kcu.column_name = 'patient_id'
+                  AND rc.delete_rule NOT IN ('RESTRICT', 'NO ACTION');
+                IF FOUND THEN
+                    EXECUTE 'ALTER TABLE visits DROP CONSTRAINT '
+                            || quote_ident(v_cname);
+                    ALTER TABLE visits ADD CONSTRAINT fk_visits_patient_restrict
+                        FOREIGN KEY (patient_id)
+                        REFERENCES patients(patient_id)
+                        ON DELETE RESTRICT;
+                END IF;
+            END $$;
+        """)
+        )
+        conn.execute(
+            text("""
+            DO $$
+            DECLARE v_cname TEXT;
+            BEGIN
+                SELECT rc.constraint_name INTO v_cname
+                FROM information_schema.referential_constraints rc
+                JOIN information_schema.key_column_usage kcu
+                    ON kcu.constraint_name = rc.constraint_name
+                WHERE kcu.table_name = 'vitals'
+                  AND kcu.column_name = 'visit_id'
+                  AND rc.delete_rule != 'CASCADE';
+                IF FOUND THEN
+                    EXECUTE 'ALTER TABLE vitals DROP CONSTRAINT '
+                            || quote_ident(v_cname);
+                    ALTER TABLE vitals ADD CONSTRAINT fk_vitals_visit_cascade
+                        FOREIGN KEY (visit_id)
+                        REFERENCES visits(visit_id)
+                        ON DELETE CASCADE;
+                END IF;
+            END $$;
+        """)
+        )
+
+        # ── PR-9: SOAP alignment columns on visits ───────────────────────────
+        # visit_type: encounter categorisation (OPD/IPD/Emergency/Follow-up/Teleconsult)
+        # subjective: S in SOAP — patient-reported symptoms / HPI
+        # objective:  O in SOAP — clinician observations / physical exam findings
+        # All nullable; safe no-op on subsequent startups via IF NOT EXISTS.
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS visit_type VARCHAR(20)")
+        )
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS subjective TEXT")
+        )
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS objective TEXT")
+        )
+
+        # ── PR-8: Offline sync columns on visits ────────────────────────────
+        # All columns are nullable — PostgreSQL adds them with an instant metadata
+        # update (no row rewrite, no table lock) for nullable columns on PG 11+.
+        # IF NOT EXISTS makes every startup a safe no-op once applied.
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS sync_version INTEGER")
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE visits ADD COLUMN IF NOT EXISTS sync_status VARCHAR(20)"
+            )
+        )
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS device_id UUID")
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE visits ADD COLUMN IF NOT EXISTS"
+                " last_synced_at TIMESTAMP WITH TIME ZONE"
+            )
+        )
+
     logger.info("Schema migrations applied")
+
+
+# ── PR-A6: Concurrent index creation ──────────────────────────────────────────
+# CREATE INDEX CONCURRENTLY cannot run inside any transaction block.
+# We use an AUTOCOMMIT connection so each statement executes outside a
+# transaction.  Individual failures are isolated — one bad index never
+# prevents the rest or blocks application startup.
+#
+# ⚠️  Production note: on tables with millions of rows the FIRST run of
+# CONCURRENTLY index creation can take several minutes.  On subsequent
+# startups it becomes an instant no-op (IF NOT EXISTS).
+# For large prod deployments run this as an offline maintenance script
+# before deploying, then the startup path is always a no-op.
+#
+# Index rationale:
+#   idx_patient_contact      — contact_number: 90-sec patient lookup goal
+#   idx_patient_name         — (last_name, first_name): name search
+#   idx_patient_sync         — server_updated_at: offline delta-sync queries
+#   idx_contact_aadhar       — aadhar_number: unique-but-named for traceability
+#   idx_visit_patient_date   — (patient_id, visit_date DESC): visit timeline
+#   idx_visit_doctor_date    — (doctor_id, visit_date DESC): doctor dashboard
+#   idx_audit_timestamp      — audit_logs.created_at: compliance date queries
+#   idx_compliance_audit_ts  — compliance_audit_logs.timestamp: same
+#   idx_compliance_patient   — compliance_audit_logs.patient_id: "who saw patient X"
+#
+# Skipped (tables not yet created):
+#   idx_appt_doctor_status  — appointments table (future sprint)
+#   idx_drug_generic_name   — drug_master table (future sprint)
+
+
+def _apply_concurrent_indexes() -> None:
+    """Create performance and compliance indexes using AUTOCOMMIT connections."""
+    _INDEXES = [
+        ("idx_patient_contact",     "patients",              "contact_number"),
+        ("idx_patient_name",        "patients",              "last_name, first_name"),
+        ("idx_patient_sync",        "patients",              "server_updated_at DESC"),
+        ("idx_contact_aadhar",      "patient_contacts",      "aadhar_number"),
+        ("idx_visit_patient_date",  "visits",                "patient_id, visit_date DESC"),
+        ("idx_visit_doctor_date",   "visits",                "doctor_id, visit_date DESC"),
+        ("idx_audit_timestamp",     "audit_logs",            "created_at DESC"),
+        ("idx_compliance_audit_ts", "compliance_audit_logs", "timestamp DESC"),
+        ("idx_compliance_patient",  "compliance_audit_logs", "patient_id"),
+    ]
+    # Note: table and column names here are 100% developer-controlled constants.
+    # There is no user input reaching this f-string.
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        for idx_name, table_name, columns in _INDEXES:
+            try:
+                conn.execute(
+                    text(
+                        f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {idx_name}"
+                        f" ON {table_name} ({columns})"
+                    )
+                )
+                logger.debug("Index ensured: %s on %s(%s)", idx_name, table_name, columns)
+            except Exception:
+                # Log and continue — a missing index degrades performance but
+                # does NOT break correctness.  It will retry on next startup.
+                logger.warning(
+                    "Could not create index %s on %s — will retry on next startup",
+                    idx_name,
+                    table_name,
+                    exc_info=True,
+                )
+    logger.info("Concurrent index pass complete")
 
 
 _AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
@@ -220,8 +384,11 @@ async def lifespan(app: FastAPI):
 
     # 1. Create any brand-new tables (no-op for tables that already exist).
     Base.metadata.create_all(bind=engine)
-    # 2. Apply column-level changes to existing tables.
+    # 2. Apply column-level changes to existing tables (runs in a transaction).
     _apply_migrations()
+    # 3. Create/verify performance + compliance indexes (AUTOCOMMIT — outside tx).
+    #    Each index uses IF NOT EXISTS so this is a no-op after first startup.
+    _apply_concurrent_indexes()
     logger.info("Application startup complete")
     yield
     logger.info("Application shutdown")
@@ -252,6 +419,7 @@ app.add_middleware(
 # Include Routers
 app.include_router(patients.router, prefix="/api/v1", tags=["patients"])
 app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
+app.include_router(visits_router, prefix="/api/v1", tags=["visits"])  # PR-1
 
 
 @app.get("/")
