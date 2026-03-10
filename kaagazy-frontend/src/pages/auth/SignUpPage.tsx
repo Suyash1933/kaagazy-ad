@@ -236,8 +236,11 @@ const SignUpPage: React.FC = () => {
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="new-password"
               type="password"
               required
+              name="new-password"
+              autoComplete="new-password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
@@ -252,8 +255,11 @@ const SignUpPage: React.FC = () => {
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="confirm-password"
               type="password"
               required
+              name="confirm-password"
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)}
               className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"

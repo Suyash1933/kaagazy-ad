@@ -33,7 +33,6 @@ const RequireAuth: React.FC = () => {
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    // Stale-closure guard: all state updates and navigation are gated on this flag.
     let cancelled = false;
     setAuthorized(false);
     setAuthError(null);
@@ -48,8 +47,6 @@ const RequireAuth: React.FC = () => {
     }, CHECK_TIMEOUT_MS);
 
     const check = async () => {
-      // Steps 1 + 2 run in parallel: Cognito session check and role lookup
-      // are independent, so firing them simultaneously cuts one round-trip.
       const [userResult, meResult] = await Promise.allSettled([
         getCurrentUser(),
         OnboardingAPI.getMe(),
@@ -70,10 +67,6 @@ const RequireAuth: React.FC = () => {
           );
           navigate("/auth/role", { replace: true });
         } else if (status === 401 || status === 403) {
-          // Token invalid or revoked — send to /login to re-authenticate.
-          // Redirecting to /auth/role would be wrong: with an invalid token,
-          // the setRole call there would also fail, leaving the user in a
-          // broken loop with no way to re-authenticate.
           navigate("/login", { replace: true });
         } else {
           logger.error("RequireAuth: getMe() failed", status);
@@ -100,9 +93,6 @@ const RequireAuth: React.FC = () => {
         if (status === 404) {
           onboardingStatus = "clinic_details_pending";
         } else {
-          // Network failure or 5xx — do not silently fall back to
-          // clinic_details_pending, as that would reset onboarding progress in
-          // the UI for users who have already completed earlier steps.
           logger.error("RequireAuth: getStatus() failed", status);
           setAuthError(
             "Unable to load your session. Please try again or log out and back in."
@@ -131,8 +121,6 @@ const RequireAuth: React.FC = () => {
         return;
       }
 
-      // Enforce the exact current onboarding step — blocks both forward jumps
-      // and backward navigation to prevent forms re-submitting saved data.
       const routeStatus = ROUTE_TO_STATUS[location.pathname];
       if (routeStatus) {
         const userStepIndex = STEP_ORDER.indexOf(

@@ -33,11 +33,8 @@ const LoginPage: React.FC = () => {
     } catch (err) {
       const status = err instanceof OnboardingApiError ? err.statusCode : 0;
       if (status === 404 || status === 401 || status === 403) {
-        // No user record yet, or token issue — send to role selection.
         navigate("/auth/role", { replace: true });
       } else {
-        // Network failure or 5xx — surface the error rather than silently
-        // redirecting to /auth/role as if the user has no role.
         setError("Unable to reach the server. Please check your connection and try again.");
       }
       return;
@@ -147,8 +144,10 @@ const LoginPage: React.FC = () => {
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="email"
               type="email"
               required
+              name="email"
               autoComplete="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
@@ -164,8 +163,10 @@ const LoginPage: React.FC = () => {
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
+              id="password"
               type="password"
               required
+              name="password"
               autoComplete="current-password"
               value={password}
               onChange={e => setPassword(e.target.value)}

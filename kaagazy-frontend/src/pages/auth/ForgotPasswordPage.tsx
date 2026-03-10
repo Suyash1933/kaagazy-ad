@@ -24,7 +24,7 @@ const ForgotPasswordPage: React.FC = () => {
     setInfo(null);
 
 
-    const username = email.trim().toLowerCase();
+    const username = email.trim();
     if (!username) {
       setError("Please enter your email.");
       return;
@@ -55,7 +55,7 @@ const ForgotPasswordPage: React.FC = () => {
       setError("Passwords do not match.");
       return;
     }
-    const username = email.trim().toLowerCase();
+    const username = email.trim();
 
     setIsSubmitting(true);
     try {
