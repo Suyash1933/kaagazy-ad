@@ -51,3 +51,10 @@ DOC_FIELDS = [
     "doc_medical_degree",
     "doc_experience",
 ]
+
+# Required subset — experience is optional
+REQUIRED_DOC_FIELDS = [
+    "doc_aadhar",
+    "doc_medical_registration",
+    "doc_medical_degree",
+]
