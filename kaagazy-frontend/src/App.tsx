@@ -12,7 +12,6 @@ import DocumentUploadPage from "./pages/onboarding/DocumentUploadPage";
 import EmailVerificationPage from "./pages/onboarding/EmailVerificationPage";
 import RequireAuth from "./components/RequireAuth";
 import SoapDiagnosisPad from "./pages/visit/SoapDiagnosisPad";
-import DiagnosisPad1 from "./pages/diagnosis/DiagnosisPad1";
 import NinetysDiagnosis from "./pages/diagnosis/NinetysDiagnosis";
 import ContinueDiagnosis from "./pages/diagnosis/ContinueDiagnosis";
 import DiagnosisComplete from "./pages/diagnosis/DiagnosisComplete";
@@ -45,7 +44,6 @@ const App: React.FC = () => {
 
         {/* Standalone pages — no auth required */}
         <Route path="/soap-diagnosis-pad" element={<SoapDiagnosisPad />} />
-        <Route path="/diagnosispad1" element={<DiagnosisPad1 />} />
         <Route path="/90sdiagnosis" element={<NinetysDiagnosis />} />
         <Route path="/continue-diagnosis" element={<ContinueDiagnosis />} />
         <Route path="/diagnosis-complete" element={<DiagnosisComplete />} />
