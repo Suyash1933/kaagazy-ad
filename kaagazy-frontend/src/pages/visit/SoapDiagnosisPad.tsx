@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
+import Sidebar from "../../components/Sidebar";
+import PageContainer from "../../components/PageContainer";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface SoapNote {
@@ -188,8 +190,8 @@ const VitalCard: React.FC<{ vital: VitalSign }> = ({ vital }) => {
   );
 };
 
-// ─── ClinicalVisitPage ────────────────────────────────────────────────────────
-const ClinicalVisitPage: React.FC = () => {
+// ─── SoapDiagnosisPad ─────────────────────────────────────────────────────────
+const SoapDiagnosisPad: React.FC = () => {
   const [soap, setSoap] = useState<SoapNote>(() => {
     try {
       const saved = localStorage.getItem("soap_draft");
@@ -240,7 +242,9 @@ const ClinicalVisitPage: React.FC = () => {
   });
 
   return (
-    <div className="min-h-screen bg-[#f5f5f7] flex flex-col">
+    <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
+      <Sidebar />
+      <PageContainer className="flex flex-col overflow-hidden min-h-0">
       {/* ── Header ── */}
       <header className="bg-white border-b border-border flex items-center gap-3 px-5 py-3 flex-shrink-0">
         <button className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 transition text-slate-500 flex-shrink-0">
@@ -355,7 +359,7 @@ const ClinicalVisitPage: React.FC = () => {
 
       {/* ── SOAP Content ── */}
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-5 pb-8">
+        <div className="px-6 py-5 space-y-5 pb-8">
 
           {/* S – Subjective */}
           <div className="bg-white rounded-2xl shadow-card p-6">
@@ -493,8 +497,8 @@ const ClinicalVisitPage: React.FC = () => {
       </div>
 
       {/* ── Footer ── */}
-      <footer className="bg-[#f5f5f7] px-4 sm:px-6 py-4 flex-shrink-0">
-        <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-card px-5 py-4 flex items-center justify-between gap-4">
+      <footer className="bg-white border-t border-slate-100 px-4 sm:px-6 py-4 flex-shrink-0">
+        <div className="bg-white px-5 py-4 flex items-center justify-between gap-4">
           {/* AI Scribe notice */}
           <div className="flex items-center gap-2.5 min-w-0">
             {/* Sparkles icon */}
@@ -534,8 +538,9 @@ const ClinicalVisitPage: React.FC = () => {
           </div>
         </div>
       </footer>
+      </PageContainer>
     </div>
   );
 };
 
-export default ClinicalVisitPage;
+export default SoapDiagnosisPad;

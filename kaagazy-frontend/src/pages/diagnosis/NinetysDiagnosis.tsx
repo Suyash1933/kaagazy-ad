@@ -1,0 +1,631 @@
+import React, { useState, useEffect } from "react";
+import Sidebar from "../../components/Sidebar";
+import PageContainer from "../../components/PageContainer";
+
+// ─── Header icons ─────────────────────────────────────────────────────────────
+const IcStethoscope = () => (
+  <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6 6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3" />
+    <path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4" /><circle cx="20" cy="10" r="2" />
+  </svg>
+);
+const IcClock = () => (
+  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />
+  </svg>
+);
+const IcSparkle = () => (
+  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09z" />
+    <path d="M18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456z" />
+  </svg>
+);
+const IcSave = () => (
+  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+    <polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" />
+  </svg>
+);
+const IcSend = () => (
+  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M22 2 11 13" /><path d="M22 2 15 22 11 13 2 9l20-7z" />
+  </svg>
+);
+const IcCheckCircle = () => (
+  <svg className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
+  </svg>
+);
+const IcInfoCircle = () => (
+  <svg className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="10" />
+    <line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+  </svg>
+);
+
+// ─── Vital icons (cyan, w-5 h-5) ─────────────────────────────────────────────
+const VIcHeart = () => (
+  <svg className="w-5 h-5 text-cyan-600" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+  </svg>
+);
+const VIcThermometer = () => (
+  <svg className="w-5 h-5 text-cyan-600" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" />
+  </svg>
+);
+const VIcPulse = () => (
+  <svg className="w-5 h-5 text-cyan-600" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+  </svg>
+);
+const VIcDroplet = () => (
+  <svg className="w-5 h-5 text-cyan-600" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+  </svg>
+);
+const VIcWind = () => (
+  <svg className="w-5 h-5 text-cyan-600" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2" />
+  </svg>
+);
+const VIcScale = () => (
+  <svg className="w-5 h-5 text-cyan-600" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+    <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+    <path d="M7 21h10" /><line x1="12" y1="3" x2="12" y2="21" />
+    <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
+  </svg>
+);
+const VIcBloodDrop = () => (
+  <svg className="w-5 h-5 text-cyan-600" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+    <path d="M12 12v4" /><path d="M10 14h4" />
+  </svg>
+);
+
+// ─── Types & data ─────────────────────────────────────────────────────────────
+interface VitalEntry {
+  label: string;
+  value: string;
+  unit: string;
+  icon: React.ReactNode;
+  status: "normal" | "high" | "low";
+}
+
+const VITALS: VitalEntry[] = [
+  { label: "Heart Rate",    value: "72",     unit: "bpm",   icon: <VIcHeart />,       status: "normal" },
+  { label: "Temperature",   value: "98.6",   unit: "°F",    icon: <VIcThermometer />, status: "normal" },
+  { label: "Blood Pressure",value: "120/80", unit: "mmHg",  icon: <VIcPulse />,       status: "normal" },
+  { label: "SpO2",          value: "98",     unit: "%",     icon: <VIcDroplet />,     status: "normal" },
+  { label: "Respiration",   value: "16",     unit: "/min",  icon: <VIcWind />,        status: "normal" },
+  { label: "BMI",           value: "22.4",   unit: "kg/m²", icon: <VIcScale />,       status: "normal" },
+  { label: "Blood Sugar",   value: "95",     unit: "mg/dL", icon: <VIcBloodDrop />,   status: "normal" },
+];
+
+const STATUS_STYLE: Record<VitalEntry["status"], string> = {
+  normal: "text-emerald-600 bg-emerald-50 border-emerald-200",
+  high:   "text-red-600 bg-red-50 border-red-200",
+  low:    "text-amber-600 bg-amber-50 border-amber-200",
+};
+
+// ─── Vitals Overview panel ────────────────────────────────────────────────────
+const VitalsOverview: React.FC = () => {
+  const allNormal = VITALS.every(v => v.status === "normal");
+  return (
+    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 pt-4 pb-2">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-[15px] font-bold text-slate-900">Vitals Overview</h2>
+        {allNormal && (
+          <span className="text-xs font-medium text-emerald-600 border border-emerald-300 bg-emerald-50 rounded-full px-3 py-1">
+            All Normal
+          </span>
+        )}
+      </div>
+
+      {/* Vital rows */}
+      {VITALS.map((v, i) => (
+        <div
+          key={v.label}
+          className={`flex items-center gap-3 py-3 ${i < VITALS.length - 1 ? "border-b border-slate-100" : ""}`}
+        >
+          {/* Icon box */}
+          <div className="w-10 h-10 rounded-xl bg-cyan-100 flex items-center justify-center flex-shrink-0">
+            {v.icon}
+          </div>
+
+          {/* Label + value */}
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium text-slate-500 leading-tight">{v.label}</p>
+            <div className="flex items-baseline gap-1 mt-0.5">
+              <span className="text-lg font-bold text-slate-800 leading-tight">{v.value}</span>
+              <span className="text-xs font-medium text-cyan-500">{v.unit}</span>
+            </div>
+          </div>
+
+          {/* Status badge */}
+          <span className={`text-xs font-medium border rounded-full px-2.5 py-0.5 flex-shrink-0 ${STATUS_STYLE[v.status]}`}>
+            {v.status}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+// ─── Chief Complaint panel ────────────────────────────────────────────────────
+const IcSearch = () => (
+  <svg className="w-4 h-4 text-slate-500 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
+  </svg>
+);
+const IcMic = () => (
+  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+    <line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" />
+  </svg>
+);
+
+interface ChiefComplaintPanelProps {
+  value: string;
+  onChange: (v: string) => void;
+}
+const ChiefComplaintPanel: React.FC<ChiefComplaintPanelProps> = ({ value, onChange }) => (
+  <div className="w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+    {/* Title */}
+    <div className="flex items-center gap-2">
+      <IcSearch />
+      <h2 className="text-[15px] font-bold text-slate-800">Chief Complaint &amp; Symptoms</h2>
+    </div>
+
+    {/* Input area */}
+    <div className="bg-slate-100 rounded-xl p-3 flex flex-col gap-2">
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Describe symptoms..."
+        rows={4}
+        className="w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400 resize-none leading-relaxed"
+      />
+      <div className="flex justify-end">
+        <button className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold transition-colors">
+          <span className="text-white"><IcMic /></span>
+          AI Scribe
+        </button>
+      </div>
+    </div>
+  </div>
+);
+
+// ─── AI Diagnostic Suggestions panel ─────────────────────────────────────────
+const IcBrain = () => (
+  <svg className="w-5 h-5 text-violet-600 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96-.46 2.5 2.5 0 0 1-1.07-4.748A3.5 3.5 0 0 1 7 5.5a2.5 2.5 0 0 1 2.5-3.5z" />
+    <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96-.46 2.5 2.5 0 0 0 1.07-4.748A3.5 3.5 0 0 0 17 5.5a2.5 2.5 0 0 0-2.5-3.5z" />
+  </svg>
+);
+
+interface DiagnosisEntry {
+  name: string;
+  icd: string;
+  rationale: string;
+  confidence: number;
+  confidenceColor: string;
+}
+
+const AI_DIAGNOSES: DiagnosisEntry[] = [
+  { name: "Viral Upper Respiratory Infection", icd: "J06.9",   rationale: "Fever + headache + fatigue pattern",      confidence: 87, confidenceColor: "#22c55e" },
+  { name: "Tension-Type Headache",             icd: "G44.209", rationale: "Persistent headache primary symptom",     confidence: 72, confidenceColor: "#f59e0b" },
+  { name: "Influenza (Flu)",                   icd: "J11.1",   rationale: "Seasonal pattern + systemic symptoms",   confidence: 65, confidenceColor: "#f59e0b" },
+];
+
+const AIDiagnosticPanel: React.FC = () => (
+  <div className="w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+    {/* Header */}
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2">
+        <IcBrain />
+        <h2 className="text-[15px] font-bold text-slate-800">AI Diagnostic Suggestions</h2>
+      </div>
+      <span className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium">
+        <IcSparkle />
+        Powered by ML
+      </span>
+    </div>
+
+    {/* Diagnosis cards */}
+    <div className="flex flex-col gap-3">
+      {AI_DIAGNOSES.map((dx) => (
+        <div key={dx.icd} className="border border-slate-200 rounded-xl p-3 flex flex-col gap-2.5">
+          {/* Name + confidence */}
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-bold text-slate-800 leading-snug">{dx.name}</p>
+              <p className="text-xs text-slate-500 mt-0.5">ICD:<br />{dx.icd}</p>
+            </div>
+            <div className="text-right flex-shrink-0">
+              <p className="text-2xl font-bold leading-none" style={{ color: dx.confidenceColor }}>{dx.confidence}%</p>
+              <p className="text-xs text-slate-400 mt-0.5">confidence</p>
+            </div>
+          </div>
+
+          {/* Rationale pill */}
+          <div className="bg-slate-100 rounded-lg px-3 py-2 text-xs text-slate-600">
+            {dx.rationale}
+          </div>
+
+          {/* Progress bar */}
+          <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+            <div className="h-full bg-slate-900 rounded-full" style={{ width: `${dx.confidence}%` }} />
+          </div>
+        </div>
+      ))}
+    </div>
+
+    {/* Add custom */}
+    <button className="w-full flex items-center justify-center gap-2 py-3 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+      <span className="text-base leading-none">+</span>
+      Add Custom Diagnosis
+    </button>
+  </div>
+);
+
+// ─── Clinical Notes panel ─────────────────────────────────────────────────────
+const IcFileText = () => (
+  <svg className="w-4 h-4 text-slate-700 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+    <polyline points="14 2 14 8 20 8" />
+    <line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><line x1="10" y1="9" x2="8" y2="9" />
+  </svg>
+);
+const IcMicTeal = () => (
+  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+    <line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" />
+  </svg>
+);
+
+interface ClinicalNotesPanelProps {
+  value: string;
+  onChange: (v: string) => void;
+}
+const ClinicalNotesPanel: React.FC<ClinicalNotesPanelProps> = ({ value, onChange }) => (
+  <div className="w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+    {/* Header */}
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2">
+        <IcFileText />
+        <h2 className="text-[15px] font-bold text-slate-800">Clinical Notes</h2>
+      </div>
+      <button className="flex items-center gap-1.5 text-cyan-600 text-sm font-medium hover:text-cyan-700 transition-colors">
+        <IcMicTeal />
+        Voice Input
+      </button>
+    </div>
+
+    {/* Textarea */}
+    <div className="bg-slate-100 rounded-xl px-3 py-3">
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Additional observations, treatment plan, patient education..."
+        rows={4}
+        className="w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400 resize-none leading-relaxed"
+      />
+    </div>
+  </div>
+);
+
+// ─── Right-panel icons ────────────────────────────────────────────────────────
+const IcZap = () => (
+  <svg className="w-4 h-4 text-slate-700 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+  </svg>
+);
+const IcCalendar = () => (
+  <svg className="w-4 h-4 text-slate-700 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />
+  </svg>
+);
+const IcTestTube = () => (
+  <svg className="w-4 h-4 text-slate-700 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M14.5 2 20 7.5l-9.88 9.88a2.43 2.43 0 0 1-3.44-3.44z" />
+    <path d="M10 6 4 12" /><path d="m7.01 17.87-1.17 1.17a2.43 2.43 0 0 1-3.43-3.43l1.17-1.17" />
+  </svg>
+);
+const IcPill = () => (
+  <svg className="w-4 h-4 text-slate-700 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
+    <path d="m8.5 8.5 7 7" />
+  </svg>
+);
+const IcX = () => (
+  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" viewBox="0 0 24 24">
+    <path d="M18 6 6 18M6 6l12 12" />
+  </svg>
+);
+const IcPlus = () => (
+  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" viewBox="0 0 24 24">
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+// ─── Medicine Kits panel ──────────────────────────────────────────────────────
+const KITS = ["Fever Kit", "Cold & Flu", "Diabetes Set", "Pain Relief"];
+const MedicineKitsPanel: React.FC = () => (
+  <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+    <div className="flex items-center gap-2">
+      <IcPill />
+      <h2 className="text-[15px] font-bold text-slate-800">Medicine Kits</h2>
+    </div>
+    <div className="grid grid-cols-2 gap-2">
+      {KITS.map((kit) => (
+        <button
+          key={kit}
+          className="border border-slate-200 rounded-xl py-3 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors text-left"
+        >
+          {kit}
+        </button>
+      ))}
+    </div>
+  </div>
+);
+
+// ─── Prescription panel ───────────────────────────────────────────────────────
+interface PrescriptionItem {
+  id: number;
+  drug: string;
+  dose: string;
+  frequency: string;
+  duration: string;
+}
+
+// ─── Lab Tests panel ──────────────────────────────────────────────────────────
+interface LabTestsPanelProps {
+  value: string;
+  onChange: (v: string) => void;
+}
+const LabTestsPanel: React.FC<LabTestsPanelProps> = ({ value, onChange }) => (
+  <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+    <div className="flex items-center gap-2">
+      <IcTestTube />
+      <h2 className="text-[15px] font-bold text-slate-800">Lab Tests</h2>
+    </div>
+    <input
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder="CBC, Blood Sugar..."
+      className="w-full bg-slate-100 rounded-xl px-3 py-2.5 text-sm text-slate-700 outline-none placeholder:text-slate-400"
+    />
+  </div>
+);
+
+// ─── Advice panel ─────────────────────────────────────────────────────────────
+interface AdvicePanelProps {
+  value: string;
+  onChange: (v: string) => void;
+}
+const AdvicePanel: React.FC<AdvicePanelProps> = ({ value, onChange }) => (
+  <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+    <div className="flex items-center gap-2">
+      <IcZap />
+      <h2 className="text-[15px] font-bold text-slate-800">Advice</h2>
+    </div>
+    <div className="bg-slate-100 rounded-xl px-3 py-3">
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Rest, hydration..."
+        rows={3}
+        className="w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400 resize-none leading-relaxed"
+      />
+    </div>
+  </div>
+);
+
+// ─── Follow-Up panel ──────────────────────────────────────────────────────────
+interface FollowUpPanelProps {
+  value: string;
+  onChange: (v: string) => void;
+}
+const FollowUpPanel: React.FC<FollowUpPanelProps> = ({ value, onChange }) => (
+  <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+    <div className="flex items-center gap-2">
+      <IcCalendar />
+      <h2 className="text-[15px] font-bold text-slate-800">Follow-Up</h2>
+    </div>
+    <input
+      type="date"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="w-full bg-slate-100 rounded-xl px-3 py-2.5 text-sm text-slate-400 outline-none"
+    />
+  </div>
+);
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+const BLUE_GRADIENT = "bg-gradient-to-br from-blue-500 to-sky-400";
+const STORAGE_KEY   = "90sDiagnosis_draft";
+const STEPS = [
+  { label: "Vitals Recorded", done: true  },
+  { label: "Chief Complaint", done: true  },
+  { label: "Diagnosis",       done: false },
+  { label: "Prescription",    done: true  },
+];
+
+// ─── NinetysDiagnosis ─────────────────────────────────────────────────────────
+const NinetysDiagnosis: React.FC = () => {
+  const [chiefComplaint, setChiefComplaint] = useState("");
+  const [notes, setNotes] = useState("");
+  const [advice, setAdvice] = useState("");
+  const [followUpDate, setFollowUpDate] = useState("");
+  const [labTests, setLabTests] = useState("CBC, Blood Sugar");
+  const [prescriptions, setPrescriptions] = useState<PrescriptionItem[]>([
+    { id: 1, drug: "Paracetamol", dose: "500mg", frequency: "3 times daily", duration: "5 days" },
+  ]);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle");
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const { chiefComplaint: cc, notes: n } = JSON.parse(raw);
+        if (cc) setChiefComplaint(cc);
+        if (n)  setNotes(n);
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  const handleSaveDraft = () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ chiefComplaint, notes }));
+    setSaveStatus("saved");
+    setTimeout(() => setSaveStatus("idle"), 2000);
+  };
+
+  const progress = Math.round((STEPS.filter(s => s.done).length / STEPS.length) * 100);
+
+  return (
+    <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
+      <Sidebar />
+
+      <PageContainer className="flex flex-col overflow-hidden min-h-0">
+
+        {/* ── Header ── */}
+        <div className="px-5 py-4 border-b border-slate-100 flex-shrink-0">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-3">
+              <div className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm ${BLUE_GRADIENT}`}>
+                <IcStethoscope />
+              </div>
+              <div>
+                <h1 className="text-[15px] font-bold text-slate-900 leading-tight">Diagnosis Pad</h1>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Patient: Rajesh Kumar&nbsp;•&nbsp;Age: 35&nbsp;•&nbsp;ID: PAT-001
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-blue-200 bg-blue-50 text-blue-600 text-xs font-medium select-none cursor-default">
+                <IcClock />Draft
+              </button>
+              <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium hover:bg-purple-100 transition-colors">
+                <IcSparkle />AI Scribe
+              </button>
+              <button
+                onClick={handleSaveDraft}
+                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full border text-xs font-medium transition-colors ${
+                  saveStatus === "saved"
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <IcSave />
+                {saveStatus === "saved" ? "Saved!" : "Save Draft"}
+              </button>
+              <button className={`flex items-center gap-2 px-5 py-2 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity ${BLUE_GRADIENT}`}>
+                <IcSend />Continue
+              </button>
+            </div>
+          </div>
+
+          {/* Progress */}
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-slate-700">Completion Progress</span>
+            <span className="text-xs font-semibold text-blue-600">{progress}%</span>
+          </div>
+          <div className="h-[6px] bg-slate-100 rounded-full overflow-hidden mb-2.5">
+            <div className="h-full bg-slate-900 rounded-full transition-all duration-500" style={{ width: `${progress}%` }} />
+          </div>
+          <div className="flex items-center gap-5">
+            {STEPS.map((step) => (
+              <div key={step.label} className="flex items-center gap-1 text-xs text-slate-500">
+                {step.done ? <IcCheckCircle /> : <IcInfoCircle />}
+                {step.label}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* ── Body ── */}
+        <div className="flex gap-3 flex-1 min-h-0 p-3">
+
+          {/* Left: Vitals Overview */}
+          <div className="w-72 flex-shrink-0 overflow-y-auto">
+            <VitalsOverview />
+          </div>
+
+          {/* Center: Chief Complaint + AI Diagnostic + Clinical Notes stacked — widest column */}
+          <div className="flex-1 flex flex-col gap-3 overflow-y-auto min-w-0">
+            <ChiefComplaintPanel value={chiefComplaint} onChange={setChiefComplaint} />
+            <AIDiagnosticPanel />
+            <ClinicalNotesPanel value={notes} onChange={setNotes} />
+          </div>
+
+          {/* Right: Medicine Kits, Prescription, Lab Tests, Advice, Follow-Up */}
+          <div className="w-72 flex-shrink-0 flex flex-col gap-3 overflow-y-auto">
+
+            {/* Medicine Kits */}
+            <MedicineKitsPanel />
+
+            {/* Prescription */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[15px] font-bold text-slate-800">
+                  Prescription ({prescriptions.length})
+                </h2>
+                <button
+                  onClick={() =>
+                    setPrescriptions((prev) => [
+                      ...prev,
+                      { id: Date.now(), drug: "New Medicine", dose: "", frequency: "", duration: "" },
+                    ])
+                  }
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity ${BLUE_GRADIENT}`}
+                >
+                  <IcPlus />
+                  Add
+                </button>
+              </div>
+
+              {prescriptions.map((rx) => (
+                <div key={rx.id} className="border border-slate-200 rounded-xl px-4 py-3 flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold text-slate-800">{rx.drug} {rx.dose}</p>
+                    {(rx.frequency || rx.duration) && (
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {[rx.frequency, rx.duration].filter(Boolean).join(" • ")}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => setPrescriptions((prev) => prev.filter((r) => r.id !== rx.id))}
+                    className="p-1 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0"
+                  >
+                    <IcX />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* Lab Tests */}
+            <LabTestsPanel value={labTests} onChange={setLabTests} />
+
+            {/* Advice */}
+            <AdvicePanel value={advice} onChange={setAdvice} />
+
+            {/* Follow-Up */}
+            <FollowUpPanel value={followUpDate} onChange={setFollowUpDate} />
+
+          </div>
+
+        </div>
+      </PageContainer>
+    </div>
+  );
+};
+
+export default NinetysDiagnosis;

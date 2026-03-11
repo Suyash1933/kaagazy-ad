@@ -11,7 +11,12 @@ import ClinicDetailsPage from "./pages/onboarding/ClinicDetailsPage";
 import DocumentUploadPage from "./pages/onboarding/DocumentUploadPage";
 import EmailVerificationPage from "./pages/onboarding/EmailVerificationPage";
 import RequireAuth from "./components/RequireAuth";
-import ClinicalVisitPage from "./pages/visit/ClinicalVisitPage";
+import SoapDiagnosisPad from "./pages/visit/SoapDiagnosisPad";
+import DiagnosisPad1 from "./pages/diagnosis/DiagnosisPad1";
+import NinetysDiagnosis from "./pages/diagnosis/NinetysDiagnosis";
+import ContinueDiagnosis from "./pages/diagnosis/ContinueDiagnosis";
+import DiagnosisComplete from "./pages/diagnosis/DiagnosisComplete";
+import RosterPage from "./pages/roster/RosterPage";
 
 const App: React.FC = () => {
   return (
@@ -38,8 +43,13 @@ const App: React.FC = () => {
           <Route path="/dashboard" element={<DashboardPage />} />
         </Route>
 
-        {/* Standalone visit page — no auth required */}
-        <Route path="/visit" element={<ClinicalVisitPage />} />
+        {/* Standalone pages — no auth required */}
+        <Route path="/soap-diagnosis-pad" element={<SoapDiagnosisPad />} />
+        <Route path="/diagnosispad1" element={<DiagnosisPad1 />} />
+        <Route path="/90sdiagnosis" element={<NinetysDiagnosis />} />
+        <Route path="/continue-diagnosis" element={<ContinueDiagnosis />} />
+        <Route path="/diagnosis-complete" element={<DiagnosisComplete />} />
+        <Route path="/roster" element={<RosterPage />} />
 
         {/* Default redirect */}
         <Route path="/" element={<Navigate to="/login" replace />} />
