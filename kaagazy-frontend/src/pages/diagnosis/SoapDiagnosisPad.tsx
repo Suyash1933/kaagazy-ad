@@ -83,8 +83,6 @@ const MOCK_VITALS: VitalSign[] = [
   { label: "Height", value: "175", unit: "cm", status: "normal" },
 ];
 
-const ALLERGIES = ["Penicillin", "Sulfa"];
-
 const INITIAL_SOAP: SoapNote = {
   chiefComplaint: "",
   hpi: "",
@@ -319,15 +317,6 @@ const SoapDiagnosisPad: React.FC = () => {
           <div className="text-xs text-slate-500 leading-relaxed">
             ID: PT-2024-001 • 42 years •<br />Male
           </div>
-          {ALLERGIES.length > 0 && (
-            <span className="inline-flex items-center gap-1 mt-1.5 text-xs font-medium text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
-              <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-              Allergies: {ALLERGIES.join(", ")}
-            </span>
-          )}
         </div>
 
         {/* Visit metadata — date / time / doctor with icons */}

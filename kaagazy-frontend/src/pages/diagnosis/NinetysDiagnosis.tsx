@@ -270,7 +270,12 @@ const STATUS_STYLE: Record<VitalEntry["status"], string> = {
 
 // ─── Vitals Overview panel ────────────────────────────────────────────────────
 const VitalsOverview: React.FC = () => {
-  const allNormal = VITALS.every(v => v.status === "normal");
+  const [vitals, setVitals] = useState(() => VITALS.map(v => ({ ...v })));
+  const allNormal = vitals.every(v => v.status === "normal");
+
+  const updateValue = (index: number, value: string) =>
+    setVitals(prev => prev.map((v, i) => i === index ? { ...v, value } : v));
+
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 pt-4 pb-2">
       {/* Header */}
@@ -284,21 +289,26 @@ const VitalsOverview: React.FC = () => {
       </div>
 
       {/* Vital rows */}
-      {VITALS.map((v, i) => (
+      {vitals.map((v, i) => (
         <div
           key={v.label}
-          className={`flex items-center gap-3 py-3 ${i < VITALS.length - 1 ? "border-b border-slate-100" : ""}`}
+          className={`flex items-center gap-3 py-3 ${i < vitals.length - 1 ? "border-b border-slate-100" : ""}`}
         >
           {/* Icon box */}
           <div className="w-10 h-10 rounded-xl bg-cyan-100 flex items-center justify-center flex-shrink-0">
             {v.icon}
           </div>
 
-          {/* Label + value */}
+          {/* Label + editable value */}
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-slate-500 leading-tight">{v.label}</p>
             <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-lg font-bold text-slate-800 leading-tight">{v.value}</span>
+              <input
+                type="text"
+                value={v.value}
+                onChange={e => updateValue(i, e.target.value)}
+                className="w-20 text-lg font-bold text-slate-800 leading-tight bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-cyan-400 focus:outline-none transition-colors"
+              />
               <span className="text-xs font-medium text-cyan-500">{v.unit}</span>
             </div>
           </div>

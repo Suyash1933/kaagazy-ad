@@ -78,10 +78,9 @@ describe("renders all four SOAP sections", () => {
     });
   });
 
-  test("renders patient info — name and allergy badge", () => {
+  test("renders patient info — name", () => {
     renderPage();
     expect(screen.getByText("Rajesh Kumar")).toBeInTheDocument();
-    expect(screen.getByText(/Allergies: Penicillin, Sulfa/)).toBeInTheDocument();
   });
 
   test("renders AI badge and footer notice", () => {
