@@ -12,7 +12,7 @@ interface PageContainerProps {
  */
 const PageContainer: React.FC<PageContainerProps> = ({ children, className = "" }) => (
   <main
-    className={`flex-1 min-w-0 bg-white rounded-3xl border border-slate-100 shadow ${className}`}
+    className={`flex-1 min-w-0 bg-white rounded-3xl border border-slate-100 shadow-2xl ${className}`}
   >
     {children}
   </main>

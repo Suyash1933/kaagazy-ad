@@ -103,7 +103,7 @@ const Sidebar: React.FC = () => {
 
   return (
     <aside
-      className={`h-full bg-white rounded-2xl border border-slate-100 shadow flex flex-col flex-shrink-0 transition-all duration-200 ease-in-out overflow-hidden ${
+      className={`h-full bg-white rounded-2xl border border-slate-100 shadow-2xl flex flex-col flex-shrink-0 transition-all duration-200 ease-in-out overflow-hidden ${
         expanded ? "w-56" : "w-[60px]"
       }`}
       onMouseEnter={() => setExpanded(true)}

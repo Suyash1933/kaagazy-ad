@@ -1,6 +1,165 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
+
+// ─── AIScribeModal ────────────────────────────────────────────────────────────
+type ScribeStep = "idle" | "selected" | "transcribing" | "done";
+
+const AIScribeModal: React.FC<{ onClose: () => void; onApply: () => void }> = ({ onClose, onApply }) => {
+  const [step, setStep] = useState<ScribeStep>("idle");
+
+  const handleChooseFile = () => {
+    setStep("selected");
+  };
+
+  const handleTranscribe = () => {
+    setStep("transcribing");
+    setTimeout(() => setStep("done"), 2000);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-3xl shadow-2xl w-[420px] mx-4 overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between px-6 pt-6 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0"
+              style={{ background: "linear-gradient(135deg, #a855f7, #ec4899)" }}>
+              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" />
+              </svg>
+            </div>
+            <div>
+              <p className="text-base font-bold text-slate-900">AI Scribe Assistant</p>
+              <p className="text-sm text-slate-500">Upload consultation audio for auto-transcription</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-400 transition-colors flex-shrink-0">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="px-6 pb-6 flex flex-col gap-5">
+          {/* Upload area */}
+          <div className="rounded-2xl bg-slate-50 border border-slate-200 px-6 py-8 flex flex-col items-center gap-3">
+            {step === "idle" && (
+              <>
+                <div className="w-16 h-16 rounded-full flex items-center justify-center"
+                  style={{ background: "linear-gradient(135deg, #f3e8ff, #fce7f3)" }}>
+                  <svg className="w-7 h-7" fill="none" stroke="#a855f7" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </div>
+                <div className="text-center">
+                  <p className="text-sm font-semibold text-slate-800">Upload Voice Note</p>
+                  <p className="text-xs text-slate-400 mt-1">Drag and drop your audio file here, or click to browse</p>
+                </div>
+                <button onClick={handleChooseFile}
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-full text-white text-sm font-semibold transition-opacity hover:opacity-90"
+                  style={{ background: "linear-gradient(135deg, #a855f7, #ec4899)" }}>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  Choose Audio File
+                </button>
+                <p className="text-xs text-slate-400">Supported formats: MP3, WAV, M4A, OGG (Max 100MB)</p>
+              </>
+            )}
+
+            {step === "selected" && (
+              <>
+                <div className="w-16 h-16 rounded-full bg-purple-100 flex items-center justify-center">
+                  <svg className="w-7 h-7 text-purple-500" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                    <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />
+                  </svg>
+                </div>
+                <div className="text-center">
+                  <p className="text-sm font-semibold text-slate-800">consultation_recording.mp3</p>
+                  <p className="text-xs text-slate-400 mt-1">4.2 MB · Ready to transcribe</p>
+                </div>
+                <button onClick={handleTranscribe}
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-full text-white text-sm font-semibold transition-opacity hover:opacity-90"
+                  style={{ background: "linear-gradient(135deg, #a855f7, #ec4899)" }}>
+                  Transcribe Now
+                </button>
+                <button onClick={() => setStep("idle")} className="text-xs text-slate-400 hover:text-slate-600 transition-colors">
+                  Choose a different file
+                </button>
+              </>
+            )}
+
+            {step === "transcribing" && (
+              <>
+                <div className="w-16 h-16 rounded-full bg-purple-100 flex items-center justify-center animate-pulse">
+                  <svg className="w-7 h-7 text-purple-500" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" />
+                  </svg>
+                </div>
+                <p className="text-sm font-semibold text-slate-800">Transcribing audio…</p>
+                <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                  <div className="h-1.5 rounded-full animate-pulse" style={{ width: "65%", background: "linear-gradient(135deg, #a855f7, #ec4899)" }} />
+                </div>
+                <p className="text-xs text-slate-400">This usually takes a few seconds</p>
+              </>
+            )}
+
+            {step === "done" && (
+              <>
+                <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center">
+                  <svg className="w-7 h-7 text-emerald-500" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
+                  </svg>
+                </div>
+                <p className="text-sm font-semibold text-slate-800">Transcription Complete</p>
+                <p className="text-xs text-slate-500 text-center leading-relaxed">
+                  "Patient presents with persistent headache and mild fever for 3 days. No known allergies. Reports fatigue and occasional dizziness…"
+                </p>
+                <button onClick={onApply}
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-full text-white text-sm font-semibold transition-opacity hover:opacity-90"
+                  style={{ background: "linear-gradient(135deg, #10b981, #059669)" }}>
+                  Apply to SOAP Note
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Tap to start mic */}
+          {(step === "idle" || step === "selected") && (
+            <div className="flex flex-col items-center gap-2">
+              <button className="w-24 h-24 rounded-full flex items-center justify-center transition-opacity hover:opacity-90"
+                style={{ background: "linear-gradient(135deg, #3b82f6, #a855f7)" }}>
+                <svg className="w-10 h-10 text-white/60" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                  <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
+                  <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
+                  <line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" />
+                </svg>
+              </button>
+              <p className="text-sm font-semibold text-slate-800">Tap to start AI Scribe</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 // ─── Header icons ─────────────────────────────────────────────────────────────
 const IcStethoscope = () => (
@@ -171,8 +330,9 @@ const IcMic = () => (
 interface ChiefComplaintPanelProps {
   value: string;
   onChange: (v: string) => void;
+  onScribeClick: () => void;
 }
-const ChiefComplaintPanel: React.FC<ChiefComplaintPanelProps> = ({ value, onChange }) => (
+const ChiefComplaintPanel: React.FC<ChiefComplaintPanelProps> = ({ value, onChange, onScribeClick }) => (
   <div className="w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
     {/* Title */}
     <div className="flex items-center gap-2">
@@ -190,7 +350,7 @@ const ChiefComplaintPanel: React.FC<ChiefComplaintPanelProps> = ({ value, onChan
         className="w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400 resize-none leading-relaxed"
       />
       <div className="flex justify-end">
-        <button className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold transition-colors">
+        <button onClick={onScribeClick} className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold transition-colors">
           <span className="text-white"><IcMic /></span>
           AI Scribe
         </button>
@@ -458,6 +618,7 @@ const STEPS = [
 
 // ─── NinetysDiagnosis ─────────────────────────────────────────────────────────
 const NinetysDiagnosis: React.FC = () => {
+  const navigate = useNavigate();
   const [chiefComplaint, setChiefComplaint] = useState("");
   const [notes, setNotes] = useState("");
   const [advice, setAdvice] = useState("");
@@ -467,6 +628,7 @@ const NinetysDiagnosis: React.FC = () => {
     { id: 1, drug: "Paracetamol", dose: "500mg", frequency: "3 times daily", duration: "5 days" },
   ]);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle");
+  const [showScribeModal, setShowScribeModal] = useState(false);
 
   useEffect(() => {
     try {
@@ -489,6 +651,7 @@ const NinetysDiagnosis: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
+      {showScribeModal && <AIScribeModal onClose={() => setShowScribeModal(false)} onApply={() => navigate("/soap-diagnosis-pad")} />}
       <Sidebar />
 
       <PageContainer className="flex flex-col overflow-hidden min-h-0">
@@ -512,7 +675,7 @@ const NinetysDiagnosis: React.FC = () => {
               <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-blue-200 bg-blue-50 text-blue-600 text-xs font-medium select-none cursor-default">
                 <IcClock />Draft
               </button>
-              <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium hover:bg-purple-100 transition-colors">
+              <button onClick={() => setShowScribeModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium hover:bg-purple-100 transition-colors">
                 <IcSparkle />AI Scribe
               </button>
               <button
@@ -560,7 +723,7 @@ const NinetysDiagnosis: React.FC = () => {
 
           {/* Center: Chief Complaint + AI Diagnostic + Clinical Notes stacked — widest column */}
           <div className="flex-1 flex flex-col gap-3 overflow-y-auto min-w-0">
-            <ChiefComplaintPanel value={chiefComplaint} onChange={setChiefComplaint} />
+            <ChiefComplaintPanel value={chiefComplaint} onChange={setChiefComplaint} onScribeClick={() => setShowScribeModal(true)} />
             <AIDiagnosticPanel />
             <ClinicalNotesPanel value={notes} onChange={setNotes} />
           </div>

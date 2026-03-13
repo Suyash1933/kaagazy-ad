@@ -191,7 +191,7 @@ const ContinueDiagnosis: React.FC = () => {
                 <IcDownload />
                 Download PDF
               </button>
-              <button className={`px-8 py-2.5 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity ${BLUE_GRADIENT}`}>
+              <button onClick={() => navigate("/diagnosis-complete")} className={`px-8 py-2.5 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity ${BLUE_GRADIENT}`}>
                 Submit
               </button>
             </div>

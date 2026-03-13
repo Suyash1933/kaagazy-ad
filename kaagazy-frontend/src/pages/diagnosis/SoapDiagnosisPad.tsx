@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
 
@@ -192,6 +193,7 @@ const VitalCard: React.FC<{ vital: VitalSign }> = ({ vital }) => {
 
 // ─── SoapDiagnosisPad ─────────────────────────────────────────────────────────
 const SoapDiagnosisPad: React.FC = () => {
+  const navigate = useNavigate();
   const [soap, setSoap] = useState<SoapNote>(() => {
     try {
       const saved = localStorage.getItem("soap_draft");
@@ -526,6 +528,7 @@ const SoapDiagnosisPad: React.FC = () => {
 
             {/* Finalize & Sign — gradient green like O section */}
             <button
+              onClick={() => navigate("/continue-diagnosis")}
               className="flex items-center gap-1.5 text-xs text-white font-medium px-4 py-2 rounded-lg transition"
               style={{ background: "linear-gradient(135deg, #34d399, #059669)" }}
             >

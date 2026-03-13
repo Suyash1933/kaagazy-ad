@@ -11,7 +11,7 @@ import ClinicDetailsPage from "./pages/onboarding/ClinicDetailsPage";
 import DocumentUploadPage from "./pages/onboarding/DocumentUploadPage";
 import EmailVerificationPage from "./pages/onboarding/EmailVerificationPage";
 import RequireAuth from "./components/RequireAuth";
-import SoapDiagnosisPad from "./pages/visit/SoapDiagnosisPad";
+import SoapDiagnosisPad from "./pages/diagnosis/SoapDiagnosisPad";
 import NinetysDiagnosis from "./pages/diagnosis/NinetysDiagnosis";
 import ContinueDiagnosis from "./pages/diagnosis/ContinueDiagnosis";
 import DiagnosisComplete from "./pages/diagnosis/DiagnosisComplete";
