@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
+import { DiagnosisAPI, DiagnosisApiError } from "../../services/diagnosis.service";
 
 // ─── AIScribeModal ────────────────────────────────────────────────────────────
 type ScribeStep = "idle" | "selected" | "transcribing" | "done";
@@ -269,12 +270,12 @@ const STATUS_STYLE: Record<VitalEntry["status"], string> = {
 };
 
 // ─── Vitals Overview panel ────────────────────────────────────────────────────
-const VitalsOverview: React.FC = () => {
-  const [vitals, setVitals] = useState(() => VITALS.map(v => ({ ...v })));
+interface VitalsOverviewProps {
+  vitals: VitalEntry[];
+  onUpdate: (index: number, value: string) => void;
+}
+const VitalsOverview: React.FC<VitalsOverviewProps> = ({ vitals, onUpdate }) => {
   const allNormal = vitals.every(v => v.status === "normal");
-
-  const updateValue = (index: number, value: string) =>
-    setVitals(prev => prev.map((v, i) => i === index ? { ...v, value } : v));
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 pt-4 pb-2">
@@ -306,7 +307,7 @@ const VitalsOverview: React.FC = () => {
               <input
                 type="text"
                 value={v.value}
-                onChange={e => updateValue(i, e.target.value)}
+                onChange={e => onUpdate(i, e.target.value)}
                 className="w-20 text-lg font-bold text-slate-800 leading-tight bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-cyan-400 focus:outline-none transition-colors"
               />
               <span className="text-xs font-medium text-cyan-500">{v.unit}</span>
@@ -544,14 +545,167 @@ const MedicineKitsPanel: React.FC = () => (
   </div>
 );
 
-// ─── Prescription panel ───────────────────────────────────────────────────────
-interface PrescriptionItem {
+// ─── Medicines panel ──────────────────────────────────────────────────────────
+interface MedicationItem {
   id: number;
-  drug: string;
-  dose: string;
+  name: string;
+  dosage: string;
   frequency: string;
+  route: string;
   duration: string;
+  quantity: string;
+  instructions: string;
 }
+
+// ─── Add Medicine Modal ───────────────────────────────────────────────────────
+interface AddMedicineModalProps {
+  onClose: () => void;
+  onAdd: (med: Omit<MedicationItem, "id">) => void;
+}
+
+const EMPTY_MED = { name: "", dosage: "", frequency: "", route: "", duration: "", quantity: "", instructions: "" };
+
+const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) => {
+  const [form, setForm] = React.useState({ ...EMPTY_MED });
+  const [errors, setErrors] = React.useState<{ name?: string; dosage?: string; frequency?: string }>({});
+
+  const set = (field: keyof typeof EMPTY_MED) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const handleSubmit = () => {
+    const errs: typeof errors = {};
+    if (!form.name.trim())      errs.name      = "Required";
+    if (!form.dosage.trim())    errs.dosage    = "Required";
+    if (!form.frequency.trim()) errs.frequency = "Required";
+    if (Object.keys(errs).length) { setErrors(errs); return; }
+    onAdd(form);
+    onClose();
+  };
+
+  const labelCls = "text-xs font-medium text-slate-600";
+  const inputCls = "w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-400 transition-colors placeholder:text-slate-400";
+  const errCls   = "text-xs text-red-500 mt-0.5";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
+      <div
+        className="bg-white rounded-3xl shadow-2xl w-[480px] mx-4 overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-blue-50 flex items-center justify-center flex-shrink-0">
+              <IcPill />
+            </div>
+            <p className="text-base font-bold text-slate-900">Add Medicine</p>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-400 transition-colors">
+            <IcX />
+          </button>
+        </div>
+
+        {/* Form */}
+        <div className="px-6 py-5 flex flex-col gap-4 max-h-[70vh] overflow-y-auto">
+          {/* Name — required */}
+          <div className="flex flex-col gap-1">
+            <label className={labelCls}>Medicine Name <span className="text-red-500">*</span></label>
+            <input value={form.name} onChange={set("name")} placeholder="e.g. Paracetamol" className={inputCls} />
+            {errors.name && <p className={errCls}>{errors.name}</p>}
+          </div>
+
+          {/* Dosage + Frequency — required */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <label className={labelCls}>Dosage <span className="text-red-500">*</span></label>
+              <input value={form.dosage} onChange={set("dosage")} placeholder="e.g. 500mg" className={inputCls} />
+              {errors.dosage && <p className={errCls}>{errors.dosage}</p>}
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelCls}>Frequency <span className="text-red-500">*</span></label>
+              <select value={form.frequency} onChange={set("frequency")} className={inputCls}>
+                <option value="">Select…</option>
+                <option>Once daily</option>
+                <option>Twice daily</option>
+                <option>3 times daily</option>
+                <option>4 times daily</option>
+                <option>Every 6 hours</option>
+                <option>Every 8 hours</option>
+                <option>As needed</option>
+                <option>At bedtime</option>
+              </select>
+              {errors.frequency && <p className={errCls}>{errors.frequency}</p>}
+            </div>
+          </div>
+
+          {/* Route + Duration */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <label className={labelCls}>Route</label>
+              <select value={form.route} onChange={set("route")} className={inputCls}>
+                <option value="">Select…</option>
+                <option>Oral</option>
+                <option>Topical</option>
+                <option>Intravenous</option>
+                <option>Intramuscular</option>
+                <option>Subcutaneous</option>
+                <option>Inhalation</option>
+                <option>Sublingual</option>
+                <option>Rectal</option>
+                <option>Ophthalmic</option>
+                <option>Otic</option>
+                <option>Nasal</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelCls}>Duration</label>
+              <input value={form.duration} onChange={set("duration")} placeholder="e.g. 7 days" className={inputCls} />
+            </div>
+          </div>
+
+          {/* Quantity */}
+          <div className="flex flex-col gap-1">
+            <label className={labelCls}>Quantity</label>
+            <input
+              type="number"
+              min={1}
+              value={form.quantity}
+              onChange={set("quantity")}
+              placeholder="Number of units to dispense"
+              className={inputCls}
+            />
+          </div>
+
+          {/* Instructions */}
+          <div className="flex flex-col gap-1">
+            <label className={labelCls}>Patient Instructions</label>
+            <textarea
+              value={form.instructions}
+              onChange={set("instructions")}
+              placeholder="e.g. Take after meals with water"
+              rows={3}
+              className={`${inputCls} resize-none leading-relaxed`}
+            />
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-100">
+          <button onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors">
+            Cancel
+          </button>
+          <button
+            onClick={handleSubmit}
+            className="flex items-center gap-2 px-5 py-2 rounded-xl text-white text-sm font-semibold hover:opacity-90 transition-opacity bg-gradient-to-br from-blue-500 to-sky-400 shadow-sm"
+          >
+            <IcPlus />
+            Add Medicine
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 // ─── Lab Tests panel ──────────────────────────────────────────────────────────
 interface LabTestsPanelProps {
@@ -618,43 +772,158 @@ const FollowUpPanel: React.FC<FollowUpPanelProps> = ({ value, onChange }) => (
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const BLUE_GRADIENT = "bg-gradient-to-br from-blue-500 to-sky-400";
-const STORAGE_KEY   = "90sDiagnosis_draft";
 const STEPS = [
   { label: "Vitals Recorded", done: true  },
   { label: "Chief Complaint", done: true  },
   { label: "Diagnosis",       done: false },
-  { label: "Prescription",    done: true  },
+  { label: "Medicines",       done: true  },
 ];
 
 // ─── NinetysDiagnosis ─────────────────────────────────────────────────────────
+
+/** Map vitals state array → VitalsPayload for the API */
+function buildVitalsPayload(vitals: VitalEntry[]): import("../../services/diagnosis.service").VitalsPayload {
+  const get = (label: string) => vitals.find(v => v.label === label)?.value ?? "";
+  const num = (s: string) => { const n = parseFloat(s); return isNaN(n) ? undefined : n; };
+  const bp = get("Blood Pressure").split("/");
+  return {
+    blood_pressure_systolic:  num(bp[0] ?? ""),
+    blood_pressure_diastolic: num(bp[1] ?? ""),
+    heart_rate:      num(get("Heart Rate")),
+    respiratory_rate: num(get("Respiration")),
+    temperature:     num(get("Temperature")),
+    temperature_unit: "Celsius",
+    oxygen_saturation: num(get("SpO2")),
+  };
+}
+
 const NinetysDiagnosis: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const patientId = searchParams.get("patient_id") ?? "";
+  const doctorId  = searchParams.get("doctor_id")  ?? "";
+
   const [chiefComplaint, setChiefComplaint] = useState("");
   const [notes, setNotes] = useState("");
   const [advice, setAdvice] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
   const [labTests, setLabTests] = useState("CBC, Blood Sugar");
-  const [prescriptions, setPrescriptions] = useState<PrescriptionItem[]>([
-    { id: 1, drug: "Paracetamol", dose: "500mg", frequency: "3 times daily", duration: "5 days" },
+  const [vitals, setVitals] = useState<VitalEntry[]>(() => VITALS.map(v => ({ ...v })));
+  const [medications, setMedications] = useState<MedicationItem[]>([
+    { id: 1, name: "Paracetamol", dosage: "500mg", frequency: "3 times daily", route: "Oral", duration: "5 days", quantity: "", instructions: "" },
   ]);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [visitId, setVisitId] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showScribeModal, setShowScribeModal] = useState(false);
+  const [showAddMedicine, setShowAddMedicine] = useState(false);
 
-  useEffect(() => {
+  const handleVitalUpdate = (index: number, value: string) => {
+    setVitals(prev => prev.map((v, i) => i === index ? { ...v, value } : v));
+  };
+
+  // Track whether the form has been changed since mount (don't auto-save on initial load)
+  const isDirtyRef = useRef(false);
+  const visitIdRef = useRef<string | null>(visitId);
+  visitIdRef.current = visitId;
+
+  const buildVisitPayload = useCallback(() => ({
+    patient_id: patientId,
+    doctor_id: doctorId,
+    visit_date: new Date().toISOString(),
+    visit_type: "OPD",
+    chief_complaint: chiefComplaint || undefined,
+    notes: notes || undefined,
+    advice: advice || undefined,
+    follow_up_date: followUpDate || undefined,
+    lab_tests: labTests ? labTests.split(",").map(s => s.trim()).filter(Boolean) : undefined,
+    vitals: buildVitalsPayload(vitals),
+  }), [patientId, doctorId, chiefComplaint, notes, advice, followUpDate, labTests, vitals]);
+
+  const doSave = useCallback(async () => {
+    if (!patientId || !doctorId) return;
+    setSaveStatus("saving");
+    setSubmitError(null);
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const { chiefComplaint: cc, notes: n } = JSON.parse(raw);
-        if (cc) setChiefComplaint(cc);
-        if (n)  setNotes(n);
+      let vid = visitIdRef.current;
+      if (vid) {
+        await DiagnosisAPI.patchVisit(vid, {
+          chief_complaint: chiefComplaint || undefined,
+          notes: notes || undefined,
+          advice: advice || undefined,
+          follow_up_date: followUpDate || undefined,
+          lab_tests: labTests ? labTests.split(",").map(s => s.trim()).filter(Boolean) : undefined,
+          vitals: buildVitalsPayload(vitals),
+        });
+      } else {
+        const res = await DiagnosisAPI.createVisit(buildVisitPayload() as any);
+        vid = res.visit.visit_id;
+        setVisitId(vid);
+        visitIdRef.current = vid;
       }
-    } catch { /* ignore */ }
-  }, []);
+      setSaveStatus("saved");
+      setTimeout(() => setSaveStatus("idle"), 2000);
+    } catch (err) {
+      const msg = err instanceof DiagnosisApiError ? err.message : "Save failed";
+      setSubmitError(msg);
+      setSaveStatus("error");
+      setTimeout(() => setSaveStatus("idle"), 3000);
+    }
+  }, [patientId, doctorId, chiefComplaint, notes, advice, followUpDate, labTests,
+      vitals, buildVisitPayload]);
 
-  const handleSaveDraft = () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ chiefComplaint, notes }));
-    setSaveStatus("saved");
-    setTimeout(() => setSaveStatus("idle"), 2000);
+  // ── Debounced auto-save (1.5 s after last change) ───────────────────────────
+  useEffect(() => {
+    if (!isDirtyRef.current) { isDirtyRef.current = true; return; }
+    const timer = setTimeout(() => { doSave(); }, 1500);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chiefComplaint, notes, advice, followUpDate, labTests, vitals, medications]);
+
+  const handleSaveDraft = () => { doSave(); };
+
+  const handleContinue = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      let vid = visitId;
+      if (!vid) {
+        if (!patientId || !doctorId) { navigate("/soap-diagnosis-pad"); return; }
+        const res = await DiagnosisAPI.createVisit(buildVisitPayload() as any);
+        vid = res.visit.visit_id;
+        setVisitId(vid);
+      } else {
+        await DiagnosisAPI.patchVisit(vid, {
+          chief_complaint: chiefComplaint || undefined,
+          notes: notes || undefined,
+          advice: advice || undefined,
+          follow_up_date: followUpDate || undefined,
+          lab_tests: labTests ? labTests.split(",").map(s => s.trim()).filter(Boolean) : undefined,
+          vitals: buildVitalsPayload(vitals),
+        });
+      }
+      if (medications.length > 0) {
+        await DiagnosisAPI.createPrescription(vid!, {
+          medications: medications.map(m => ({
+            name: m.name,
+            dosage: m.dosage,
+            frequency: m.frequency,
+            route: m.route || undefined,
+            duration: m.duration || undefined,
+            quantity: m.quantity ? parseInt(m.quantity, 10) : undefined,
+            instructions: m.instructions || undefined,
+          })),
+        });
+      }
+      navigate("/soap-diagnosis-pad");
+    } catch (err) {
+      const msg = err instanceof DiagnosisApiError ? err.message : "Submit failed";
+      setSubmitError(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const progress = Math.round((STEPS.filter(s => s.done).length / STEPS.length) * 100);
@@ -662,6 +931,12 @@ const NinetysDiagnosis: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
       {showScribeModal && <AIScribeModal onClose={() => setShowScribeModal(false)} onApply={() => navigate("/soap-diagnosis-pad")} />}
+      {showAddMedicine && (
+        <AddMedicineModal
+          onClose={() => setShowAddMedicine(false)}
+          onAdd={(med) => setMedications((prev) => [...prev, { ...med, id: Date.now() }])}
+        />
+      )}
       <Sidebar />
 
       <PageContainer className="flex flex-col overflow-hidden min-h-0">
@@ -690,20 +965,34 @@ const NinetysDiagnosis: React.FC = () => {
               </button>
               <button
                 onClick={handleSaveDraft}
-                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full border text-xs font-medium transition-colors ${
+                disabled={saveStatus === "saving"}
+                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full border text-xs font-medium transition-colors disabled:opacity-50 ${
                   saveStatus === "saved"
                     ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                    : saveStatus === "error"
+                    ? "border-red-300 bg-red-50 text-red-700"
                     : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 <IcSave />
-                {saveStatus === "saved" ? "Saved!" : "Save Draft"}
+                {saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved!" : saveStatus === "error" ? "Error" : "Save Draft"}
               </button>
-              <button className={`flex items-center gap-2 px-5 py-2 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity ${BLUE_GRADIENT}`}>
-                <IcSend />Continue
+              <button
+                onClick={handleContinue}
+                disabled={isSubmitting}
+                className={`flex items-center gap-2 px-5 py-2 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 ${BLUE_GRADIENT}`}
+              >
+                <IcSend />{isSubmitting ? "Saving…" : "Continue"}
               </button>
             </div>
           </div>
+
+          {/* Error banner */}
+          {submitError && (
+            <div className="mb-3 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+              {submitError}
+            </div>
+          )}
 
           {/* Progress */}
           <div className="flex items-center justify-between mb-2">
@@ -728,7 +1017,7 @@ const NinetysDiagnosis: React.FC = () => {
 
           {/* Left: Vitals Overview */}
           <div className="w-72 flex-shrink-0 overflow-y-auto">
-            <VitalsOverview />
+            <VitalsOverview vitals={vitals} onUpdate={handleVitalUpdate} />
           </div>
 
           {/* Center: Chief Complaint + AI Diagnostic + Clinical Notes stacked — widest column */}
@@ -744,19 +1033,14 @@ const NinetysDiagnosis: React.FC = () => {
             {/* Medicine Kits */}
             <MedicineKitsPanel />
 
-            {/* Prescription */}
+            {/* Medicines */}
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-[15px] font-bold text-slate-800">
-                  Prescription ({prescriptions.length})
+                  Medicines ({medications.length})
                 </h2>
                 <button
-                  onClick={() =>
-                    setPrescriptions((prev) => [
-                      ...prev,
-                      { id: Date.now(), drug: "New Medicine", dose: "", frequency: "", duration: "" },
-                    ])
-                  }
+                  onClick={() => setShowAddMedicine(true)}
                   className={`flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity ${BLUE_GRADIENT}`}
                 >
                   <IcPlus />
@@ -764,18 +1048,19 @@ const NinetysDiagnosis: React.FC = () => {
                 </button>
               </div>
 
-              {prescriptions.map((rx) => (
-                <div key={rx.id} className="border border-slate-200 rounded-xl px-4 py-3 flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-bold text-slate-800">{rx.drug} {rx.dose}</p>
-                    {(rx.frequency || rx.duration) && (
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {[rx.frequency, rx.duration].filter(Boolean).join(" • ")}
-                      </p>
+              {medications.map((med) => (
+                <div key={med.id} className="border border-slate-200 rounded-xl px-4 py-3 flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-800">{med.name} {med.dosage}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {[med.frequency, med.route, med.duration].filter(Boolean).join(" • ")}
+                    </p>
+                    {med.instructions && (
+                      <p className="text-xs text-slate-400 mt-0.5 truncate">{med.instructions}</p>
                     )}
                   </div>
                   <button
-                    onClick={() => setPrescriptions((prev) => prev.filter((r) => r.id !== rx.id))}
+                    onClick={() => setMedications((prev) => prev.filter((m) => m.id !== med.id))}
                     className="p-1 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0"
                   >
                     <IcX />

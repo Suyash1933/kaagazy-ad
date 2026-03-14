@@ -16,6 +16,7 @@ import NinetysDiagnosis from "./pages/diagnosis/NinetysDiagnosis";
 import ContinueDiagnosis from "./pages/diagnosis/ContinueDiagnosis";
 import DiagnosisComplete from "./pages/diagnosis/DiagnosisComplete";
 import RosterPage from "./pages/roster/RosterPage";
+import StartVisitPage from "./pages/diagnosis/StartVisitPage";
 
 const App: React.FC = () => {
   return (
@@ -48,6 +49,7 @@ const App: React.FC = () => {
         <Route path="/continue-diagnosis" element={<ContinueDiagnosis />} />
         <Route path="/diagnosis-complete" element={<DiagnosisComplete />} />
         <Route path="/roster" element={<RosterPage />} />
+        <Route path="/start-visit" element={<StartVisitPage />} />
 
         {/* Default redirect */}
         <Route path="/" element={<Navigate to="/login" replace />} />
