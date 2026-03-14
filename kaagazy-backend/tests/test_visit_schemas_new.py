@@ -135,11 +135,9 @@ class TestVitalsInlineCreate:
             weight_unit=WeightUnit.KG,
             height=Decimal("175.0"),
             height_unit=HeightUnit.CM,
-            notes="All within normal range",
         )
         assert v.heart_rate == 72
         assert v.height_unit == HeightUnit.CM
-        assert v.notes == "All within normal range"
 
     def test_invalid_temperature_unit_rejected(self):
         with pytest.raises(ValidationError):

@@ -10,6 +10,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.v1.endpoints import onboarding, patients
 from app.modules.visit.router import router as visits_router
+from app.modules.prescription.router import router as prescriptions_router
 from app.core.config import settings
 from app.core.db import Base, engine
 from app.core.exceptions import register_exception_handlers
@@ -22,6 +23,7 @@ from app.modules.patient import models  # noqa: F401
 from app.modules.user import models as user_models  # noqa: F401
 from app.modules.clinic import models as clinic_models  # noqa: F401
 from app.modules.visit import models as visit_models  # noqa: F401
+from app.modules.prescription import models as prescription_models  # noqa: F401
 
 setup_logging(settings.LOG_LEVEL)
 logger = logging.getLogger(__name__)
@@ -242,6 +244,28 @@ def _apply_migrations() -> None:
             )
         )
 
+        # Move notes from vitals → visits; add lab_tests (array) and advice to visits.
+        conn.execute(text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS notes TEXT"))
+        conn.execute(text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS lab_tests TEXT[]"))
+        conn.execute(text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS advice TEXT"))
+        conn.execute(text("ALTER TABLE vitals DROP COLUMN IF EXISTS notes"))
+        # If lab_tests was previously created as TEXT, convert it to TEXT[].
+        conn.execute(text("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_name = 'visits'
+                      AND column_name = 'lab_tests'
+                      AND data_type = 'text'
+                      AND udt_name != '_text'
+                ) THEN
+                    ALTER TABLE visits ALTER COLUMN lab_tests TYPE TEXT[]
+                        USING ARRAY[lab_tests]::TEXT[];
+                END IF;
+            END $$;
+        """))
+
     logger.info("Schema migrations applied")
 
 
@@ -331,6 +355,7 @@ app.add_middleware(
 app.include_router(patients.router, prefix="/api/v1", tags=["patients"])
 app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
 app.include_router(visits_router, prefix="/api/v1", tags=["visits"])
+app.include_router(prescriptions_router, prefix="/api/v1", tags=["prescriptions"])
 
 
 @app.get("/")

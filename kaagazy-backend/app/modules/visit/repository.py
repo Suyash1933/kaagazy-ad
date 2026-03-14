@@ -50,6 +50,22 @@ def update_visit_soap(db: Session, visit: Visit, updates: dict) -> Visit:
     return visit
 
 
+def get_vitals_by_visit(db: Session, visit_id: UUID) -> Optional[Vitals]:
+    return db.query(Vitals).filter(Vitals.visit_id == visit_id).first()
+
+
+def upsert_vitals(db: Session, visit_id: UUID, updates: dict, recorded_by: UUID) -> Vitals:
+    vitals = get_vitals_by_visit(db, visit_id)
+    if vitals is None:
+        vitals = Vitals(visit_id=visit_id, recorded_by=recorded_by, **updates)
+        db.add(vitals)
+    else:
+        for key, value in updates.items():
+            setattr(vitals, key, value)
+    db.flush()
+    return vitals
+
+
 def finalize_visit(
     db: Session, visit: Visit, finalized_by: UUID, finalized_at: datetime
 ) -> Visit:

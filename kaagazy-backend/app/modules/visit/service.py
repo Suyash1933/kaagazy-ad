@@ -168,6 +168,9 @@ class VisitService:
             assessment=data.assessment,
             plan=data.plan,
             note_soap=data.note_soap,
+            notes=data.notes,
+            lab_tests=data.lab_tests,
+            advice=data.advice,
             ai_generated=data.ai_generated,
             follow_up_date=data.follow_up_date,
             sync_version=1,
@@ -190,7 +193,6 @@ class VisitService:
                 weight_unit=v.weight_unit,
                 height=v.height,
                 height_unit=v.height_unit,
-                notes=v.notes,
                 recorded_by=created_by,
                 bmi=_calculate_bmi(v.weight, v.weight_unit, v.height, v.height_unit),
             )
@@ -268,10 +270,10 @@ class VisitService:
 
         soap_updates = {
             k: v
-            for k, v in data.model_dump(exclude={"sync_version"}).items()
+            for k, v in data.model_dump(exclude={"sync_version", "vitals"}).items()
             if v is not None
         }
-        if not soap_updates:
+        if not soap_updates and data.vitals is None:
             raise HTTPException(
                 status_code=400,
                 detail="No fields provided for update",
@@ -282,7 +284,17 @@ class VisitService:
         soap_updates["sync_version"] = (visit.sync_version or 0) + 1
         soap_updates["last_synced_at"] = datetime.now(timezone.utc)
 
-        repository.update_visit_soap(db, visit, soap_updates)
+        if soap_updates:
+            repository.update_visit_soap(db, visit, soap_updates)
+
+        if data.vitals is not None:
+            v = data.vitals
+            vitals_fields = {k: val for k, val in v.model_dump().items() if val is not None}
+            vitals_fields["bmi"] = _calculate_bmi(
+                v.weight, v.weight_unit, v.height, v.height_unit
+            )
+            repository.upsert_vitals(db, visit.visit_id, vitals_fields, updated_by)
+
         db.commit()
         db.refresh(visit)
 

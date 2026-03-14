@@ -40,6 +40,9 @@ class VisitCreate(BaseModel):
     assessment: Optional[str] = None
     plan: Optional[str] = None
     note_soap: Optional[str] = None
+    notes: Optional[str] = None
+    lab_tests: Optional[list[str]] = None
+    advice: Optional[str] = None
     ai_generated: bool = False
     follow_up_date: Optional[date] = None
 
@@ -54,6 +57,9 @@ class VisitUpdate(BaseModel):
     assessment: Optional[str] = None
     plan: Optional[str] = None
     note_soap: Optional[str] = None
+    notes: Optional[str] = None
+    lab_tests: Optional[list[str]] = None
+    advice: Optional[str] = None
     ai_generated: Optional[bool] = None
     follow_up_date: Optional[date] = None
 
@@ -73,6 +79,9 @@ class VisitResponse(BaseModel):
     assessment: Optional[str] = None
     plan: Optional[str] = None
     note_soap: Optional[str] = None
+    notes: Optional[str] = None
+    lab_tests: Optional[list[str]] = None
+    advice: Optional[str] = None
     ai_generated: bool = False
     follow_up_date: Optional[date] = None
     created_at: datetime
@@ -115,7 +124,6 @@ class VitalsCreate(BaseModel):
     weight_unit: Optional[WeightUnit] = None
     height: Optional[Decimal] = None
     height_unit: Optional[HeightUnit] = None
-    notes: Optional[str] = None
 
 
 class VitalsUpdate(BaseModel):
@@ -130,7 +138,6 @@ class VitalsUpdate(BaseModel):
     weight_unit: Optional[WeightUnit] = None
     height: Optional[Decimal] = None
     height_unit: Optional[HeightUnit] = None
-    notes: Optional[str] = None
 
 
 class VitalsResponse(BaseModel):
@@ -150,7 +157,6 @@ class VitalsResponse(BaseModel):
     bmi: Optional[Decimal] = None
     recorded_at: datetime
     recorded_by: Optional[UUID] = None
-    notes: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -169,7 +175,6 @@ class VitalsInlineCreate(BaseModel):
     weight_unit: Optional[WeightUnit] = None
     height: Optional[Decimal] = None
     height_unit: Optional[HeightUnit] = None
-    notes: Optional[str] = None
 
 
 class VisitWithVitalsCreate(BaseModel):
@@ -187,6 +192,9 @@ class VisitWithVitalsCreate(BaseModel):
     assessment: Optional[str] = None
     plan: Optional[str] = None
     note_soap: Optional[str] = None
+    notes: Optional[str] = None
+    lab_tests: Optional[list[str]] = None
+    advice: Optional[str] = None
     ai_generated: bool = False
     follow_up_date: Optional[date] = None
     vitals: Optional[VitalsInlineCreate] = None
@@ -210,8 +218,12 @@ class SoapPatchUpdate(BaseModel):
     assessment: Optional[str] = None
     plan: Optional[str] = None
     note_soap: Optional[str] = None
+    notes: Optional[str] = None
+    lab_tests: Optional[list[str]] = None
+    advice: Optional[str] = None
     follow_up_date: Optional[date] = None
     ai_generated: Optional[bool] = None
+    vitals: Optional[VitalsInlineCreate] = None
     # Optimistic lock token — omit to skip conflict checking.
     sync_version: Optional[int] = None
 

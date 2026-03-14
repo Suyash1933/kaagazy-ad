@@ -15,7 +15,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID as PG_UUID
 from sqlalchemy.orm import relationship
 
 from app.core.db import Base
@@ -67,6 +67,9 @@ class Visit(Base):
     plan = Column(Text, nullable=True)
     note_soap = Column(Text, nullable=True)
 
+    notes = Column(Text, nullable=True)
+    lab_tests = Column(ARRAY(Text), nullable=True)
+    advice = Column(Text, nullable=True)
     ai_generated = Column(Boolean, default=False, nullable=False)
     follow_up_date = Column(Date, nullable=True)
 
@@ -148,6 +151,5 @@ class Vitals(Base):
     recorded_by = Column(
         PG_UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=True
     )
-    notes = Column(Text, nullable=True)
 
     visit = relationship("Visit", back_populates="vitals")
