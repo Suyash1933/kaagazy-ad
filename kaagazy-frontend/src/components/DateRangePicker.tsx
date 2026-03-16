@@ -257,8 +257,24 @@ const DateRangePicker: React.FC<Props> = ({ from, to, onChange }) => {
             {renderMonth(right.year, right.month)}
           </div>
 
+          {/* Legend */}
+          <div className="flex items-center justify-center gap-5 mt-4">
+            <span className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <span className="w-3.5 h-3.5 rounded-full bg-slate-900 inline-block flex-shrink-0" />
+              Selected
+            </span>
+            <span className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <span className="w-3.5 h-3.5 rounded-full ring-1 ring-cyan-300 inline-block flex-shrink-0" />
+              Today
+            </span>
+            <span className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <span className="w-5 h-3 rounded-sm inline-block flex-shrink-0" style={{ background: BAND_BG, border: "1px solid #a5f3fc" }} />
+              Range
+            </span>
+          </div>
+
           {/* Footer hint */}
-          <p className="text-[11px] text-slate-400 text-center mt-4 tracking-wide">
+          <p className="text-[11px] text-slate-400 text-center mt-2 tracking-wide">
             {selecting ? "Now select an end date" : "Select a start date"}
           </p>
         </div>

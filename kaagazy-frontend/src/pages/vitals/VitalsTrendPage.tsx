@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import DateRangePicker from "../../components/DateRangePicker";
 import {
   ComposedChart,
@@ -30,6 +30,12 @@ interface VitalPoint {
   bloodSugar?: number;
 }
 
+// ─── Cache structure ──────────────────────────────────────────────────────────
+interface VitalsCache {
+  data: VitalPoint[];
+  savedAt: string; // ISO timestamp
+}
+
 // ─── Mock data generator ──────────────────────────────────────────────────────
 function generateMockData(): VitalPoint[] {
   const now = new Date("2026-03-16");
@@ -53,17 +59,37 @@ function generateMockData(): VitalPoint[] {
       bloodSugar:  Math.round(jitter(96, 18)),
     });
   }
-  // cache offline
-  try { localStorage.setItem("vitals_trend_cache", JSON.stringify(pts)); } catch {}
+  const cache: VitalsCache = { data: pts, savedAt: new Date().toISOString() };
+  try { localStorage.setItem("vitals_trend_cache", JSON.stringify(cache)); } catch {}
   return pts;
 }
 
-function loadData(): VitalPoint[] {
+function loadData(): { data: VitalPoint[]; savedAt: string | null } {
   try {
-    const cached = localStorage.getItem("vitals_trend_cache");
-    if (cached) return JSON.parse(cached) as VitalPoint[];
+    const raw = localStorage.getItem("vitals_trend_cache");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      // Migrate old flat-array format
+      if (Array.isArray(parsed)) {
+        const savedAt = new Date().toISOString();
+        try { localStorage.setItem("vitals_trend_cache", JSON.stringify({ data: parsed, savedAt })); } catch {}
+        return { data: parsed, savedAt };
+      }
+      return { data: (parsed as VitalsCache).data, savedAt: (parsed as VitalsCache).savedAt };
+    }
   } catch {}
-  return generateMockData();
+  const data = generateMockData();
+  return { data, savedAt: new Date().toISOString() };
+}
+
+function formatSyncTime(iso: string | null): string {
+  if (!iso) return "Unknown";
+  const diffMin = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (diffMin < 1)  return "just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHrs = Math.round(diffMin / 60);
+  if (diffHrs < 24) return `${diffHrs}h ago`;
+  return `${Math.round(diffHrs / 24)}d ago`;
 }
 
 // ─── Normal ranges ────────────────────────────────────────────────────────────
@@ -180,14 +206,26 @@ const IcDownload = () => (
 );
 
 // ─── Main page ────────────────────────────────────────────────────────────────
-const ALL_DATA = loadData();
+const { data: ALL_DATA, savedAt: CACHE_SAVED_AT } = loadData();
 
 const VitalsTrendPage: React.FC = () => {
   const [range, setRange]           = useState<DateRange>("30D");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo]     = useState("");
   const [exporting, setExporting]   = useState(false);
+  const [isOnline, setIsOnline]     = useState(() => navigator.onLine);
   const chartsRef                   = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const goOnline  = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener("online",  goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online",  goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
 
   // ── Filter data by date range ──────────────────────────────────────────────
   const filtered = useCallback((): VitalPoint[] => {
@@ -230,6 +268,19 @@ const VitalsTrendPage: React.FC = () => {
       <Sidebar />
       <PageContainer className="flex flex-col overflow-hidden min-h-0">
 
+        {/* ── Offline banner ── */}
+        {!isOnline && (
+          <div className="bg-amber-50 border-b border-amber-200 px-6 py-2 flex items-center gap-2 flex-shrink-0">
+            <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" />
+            <p className="text-xs font-medium text-amber-700">
+              Offline — showing cached data
+              {CACHE_SAVED_AT && (
+                <span className="font-normal text-amber-600"> · Last synced {formatSyncTime(CACHE_SAVED_AT)}</span>
+              )}
+            </p>
+          </div>
+        )}
+
         {/* ── Header ── */}
         <header className="bg-white border-b border-slate-100 px-6 py-4 flex-shrink-0">
           <div className="flex items-start justify-between gap-4">
@@ -243,7 +294,12 @@ const VitalsTrendPage: React.FC = () => {
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-900">Rajesh Kumar</p>
-                <p className="text-xs text-slate-400">ID: PT-2024-001 · 42 years · Male</p>
+                <p className="text-xs text-slate-400">
+                  ID: PT-2024-001 · 42 years · Male
+                  {CACHE_SAVED_AT && (
+                    <span className="ml-2 text-slate-300">· Synced {formatSyncTime(CACHE_SAVED_AT)}</span>
+                  )}
+                </p>
               </div>
             </div>
 
