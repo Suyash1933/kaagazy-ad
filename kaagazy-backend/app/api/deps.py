@@ -20,7 +20,7 @@ class CurrentUser:
 
 MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 MOCK_EMAIL = "mock@test.com"
-MOCK_ROLE = "Admin"
+MOCK_ROLE = "Doctor"
 
 _AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
 
