@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, get_current_user
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
-from app.modules.prescription.schemas import PrescriptionCreate, PrescriptionResponse
+from app.modules.prescription.schemas import PrescriptionCreate, PrescriptionResponse, PrescriptionUpdate
 from app.modules.prescription.service import prescription_service
 
 router = APIRouter()
@@ -33,6 +33,28 @@ def create_prescription(
 ) -> BaseAPIResponse[PrescriptionResponse]:
     result = prescription_service.create_prescription(
         db=db, visit_id=visit_id, data=data, prescribed_by=current_user.user_id
+    )
+    return BaseAPIResponse(success=True, data=result, timestamp=_now())
+
+
+@router.put(
+    "/visits/{visit_id}/prescriptions/{prescription_id}",
+    response_model=BaseAPIResponse[PrescriptionResponse],
+    summary="Replace the medication list for a prescription (empty list = Discontinued)",
+)
+def update_prescription(
+    visit_id: UUID,
+    prescription_id: UUID,
+    data: PrescriptionUpdate,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BaseAPIResponse[PrescriptionResponse]:
+    result = prescription_service.update_prescription(
+        db=db,
+        visit_id=visit_id,
+        prescription_id=prescription_id,
+        data=data,
+        updated_by=current_user.user_id,
     )
     return BaseAPIResponse(success=True, data=result, timestamp=_now())
 

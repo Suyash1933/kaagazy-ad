@@ -138,6 +138,7 @@ class VitalsUpdate(BaseModel):
     weight_unit: Optional[WeightUnit] = None
     height: Optional[Decimal] = None
     height_unit: Optional[HeightUnit] = None
+    bmi: Optional[Decimal] = None
 
 
 class VitalsResponse(BaseModel):
@@ -155,6 +156,7 @@ class VitalsResponse(BaseModel):
     height: Optional[Decimal] = None
     height_unit: Optional[HeightUnit] = None
     bmi: Optional[Decimal] = None
+    blood_sugar: Optional[Decimal] = None
     recorded_at: datetime
     recorded_by: Optional[UUID] = None
 
@@ -175,6 +177,8 @@ class VitalsInlineCreate(BaseModel):
     weight_unit: Optional[WeightUnit] = None
     height: Optional[Decimal] = None
     height_unit: Optional[HeightUnit] = None
+    blood_sugar: Optional[Decimal] = None
+    bmi: Optional[Decimal] = None
 
 
 class VisitWithVitalsCreate(BaseModel):

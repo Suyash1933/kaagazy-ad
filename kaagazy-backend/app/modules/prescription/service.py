@@ -11,6 +11,7 @@ from app.modules.prescription.models import Medication, Prescription
 from app.modules.prescription.schemas import (
     PrescriptionCreate,
     PrescriptionResponse,
+    PrescriptionUpdate,
 )
 from app.modules.visit.repository import get_visit_by_id
 
@@ -67,6 +68,65 @@ class PrescriptionService:
             resource_type="prescription",
             resource_id=str(prescription.prescription_id),
             detail=f"Prescription created for visit={visit_id} with {len(data.medications)} medication(s)",
+        )
+
+        return PrescriptionResponse.model_validate(prescription)
+
+    def update_prescription(
+        self,
+        db: Session,
+        visit_id: UUID,
+        prescription_id: UUID,
+        data: PrescriptionUpdate,
+        updated_by: UUID,
+    ) -> PrescriptionResponse:
+        prescription = repository.get_prescription_by_id(db, prescription_id)
+        if prescription is None or prescription.visit_id != visit_id:
+            raise HTTPException(status_code=404, detail="Prescription not found")
+
+        from app.modules.prescription.schemas import PrescriptionStatus  # noqa: PLC0415
+
+        if not data.medications:
+            # No meds left — soft-discontinue; keep the row for audit trail
+            prescription.status = PrescriptionStatus.DISCONTINUED.value
+            repository.replace_medications(db, prescription, [])
+        else:
+            prescription.status = PrescriptionStatus.DRAFT.value
+            new_meds = [
+                Medication(
+                    prescription_id=prescription.prescription_id,
+                    drug_id=med.drug_id,
+                    name=med.name,
+                    dosage=med.dosage,
+                    frequency=med.frequency,
+                    route=med.route,
+                    duration=med.duration,
+                    quantity=med.quantity,
+                    refills_allowed=med.refills_allowed,
+                    instructions=med.instructions,
+                )
+                for med in data.medications
+            ]
+            repository.replace_medications(db, prescription, new_meds)
+
+        if data.notes is not None:
+            prescription.notes = data.notes
+        if data.valid_until is not None:
+            prescription.valid_until = data.valid_until
+
+        db.commit()
+        db.refresh(prescription)
+
+        write_audit_log(
+            db,
+            user_id=updated_by,
+            action="UPDATE",
+            resource_type="prescription",
+            resource_id=str(prescription_id),
+            detail=(
+                f"Prescription updated for visit={visit_id}; "
+                f"{len(data.medications)} medication(s); status={prescription.status}"
+            ),
         )
 
         return PrescriptionResponse.model_validate(prescription)

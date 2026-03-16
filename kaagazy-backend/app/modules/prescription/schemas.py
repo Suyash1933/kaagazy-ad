@@ -53,6 +53,14 @@ class PrescriptionCreate(BaseModel):
     medications: list[MedicationCreate]
 
 
+class PrescriptionUpdate(BaseModel):
+    """PUT body — replaces the medication list in-place.
+    Empty medications list transitions the prescription to Discontinued."""
+    notes: Optional[str] = None
+    valid_until: Optional[date] = None
+    medications: list[MedicationCreate] = []
+
+
 class PrescriptionResponse(BaseModel):
     prescription_id: UUID
     visit_id: UUID

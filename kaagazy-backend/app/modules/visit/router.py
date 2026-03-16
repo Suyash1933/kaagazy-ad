@@ -100,6 +100,22 @@ def get_patient_visits(
 
 
 @router.get(
+    "/visits/{visit_id}",
+    response_model=BaseAPIResponse[VisitWithVitalsResponse],
+    summary="Get a single visit with vitals",
+)
+def get_visit(
+    visit_id: UUID,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BaseAPIResponse[VisitWithVitalsResponse]:
+    result = visit_service.get_visit_full(
+        db=db, visit_id=visit_id, user_id=current_user.user_id
+    )
+    return BaseAPIResponse(success=True, data=result, timestamp=_now())
+
+
+@router.get(
     "/visits/{visit_id}/summary",
     response_model=BaseAPIResponse[VisitSummaryResponse],
     summary="Generate structured SOAP summary text from stored fields",

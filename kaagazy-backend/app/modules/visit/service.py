@@ -194,7 +194,7 @@ class VisitService:
                 height=v.height,
                 height_unit=v.height_unit,
                 recorded_by=created_by,
-                bmi=_calculate_bmi(v.weight, v.weight_unit, v.height, v.height_unit),
+                bmi=_calculate_bmi(v.weight, v.weight_unit, v.height, v.height_unit) or v.bmi,
             )
             repository.create_vitals(db, vitals_orm)
 
@@ -292,7 +292,7 @@ class VisitService:
             vitals_fields = {k: val for k, val in v.model_dump().items() if val is not None}
             vitals_fields["bmi"] = _calculate_bmi(
                 v.weight, v.weight_unit, v.height, v.height_unit
-            )
+            ) or v.bmi
             repository.upsert_vitals(db, visit.visit_id, vitals_fields, updated_by)
 
         db.commit()
@@ -412,6 +412,17 @@ class VisitService:
         return VisitHistoryResponse(
             visits=[VisitResponse.model_validate(v) for v in visits],
             meta=VisitHistoryMeta(total=total, page=page, page_size=page_size),
+        )
+
+    def get_visit_full(
+        self, db: Session, visit_id: UUID, user_id: UUID
+    ) -> VisitWithVitalsResponse:
+        visit = repository.get_visit_by_id(db, visit_id)
+        if visit is None:
+            raise HTTPException(status_code=404, detail="Visit not found")
+        return VisitWithVitalsResponse(
+            visit=VisitResponse.model_validate(visit),
+            vitals=VitalsResponse.model_validate(visit.vitals) if visit.vitals else None,
         )
 
     def get_visit_summary(

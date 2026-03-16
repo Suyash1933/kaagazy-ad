@@ -29,6 +29,24 @@ def get_prescription_by_id(db: Session, prescription_id: UUID) -> Optional[Presc
     )
 
 
+def replace_medications(
+    db: Session,
+    prescription: Prescription,
+    new_medications: list[Medication],
+) -> None:
+    """Clear all existing medication rows and insert the new list atomically."""
+    prescription.medications.clear()
+    db.flush()  # remove orphans before re-inserting
+    for med in new_medications:
+        prescription.medications.append(med)
+    db.flush()
+
+
+def delete_prescription(db: Session, prescription: Prescription) -> None:
+    db.delete(prescription)
+    db.flush()
+
+
 def get_prescriptions_by_visit(db: Session, visit_id: UUID) -> list[Prescription]:
     return (
         db.query(Prescription)

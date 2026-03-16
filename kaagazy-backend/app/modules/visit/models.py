@@ -142,6 +142,7 @@ class Vitals(Base):
         nullable=True,
     )
     bmi = Column(Numeric(4, 1), nullable=True)  # computed in Python before insert/update
+    blood_sugar = Column(Numeric(6, 1), nullable=True)
 
     recorded_at = Column(
         DateTime(timezone=True),
