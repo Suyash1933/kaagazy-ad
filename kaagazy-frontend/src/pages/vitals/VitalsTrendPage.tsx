@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback } from "react";
+import DateRangePicker from "../../components/DateRangePicker";
 import {
   ComposedChart,
   Line,
@@ -177,12 +178,6 @@ const IcDownload = () => (
     <line x1="12" y1="15" x2="12" y2="3" />
   </svg>
 );
-const IcCalendar = () => (
-  <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-    <rect x="3" y="4" width="18" height="18" rx="2" />
-    <path d="M16 2v4M8 2v4M3 10h18" />
-  </svg>
-);
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 const ALL_DATA = loadData();
@@ -281,29 +276,13 @@ const VitalsTrendPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* Custom date inputs */}
+              {/* Custom date range picker */}
               {range === "custom" && (
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5">
-                    <IcCalendar />
-                    <input
-                      type="date"
-                      value={customFrom}
-                      onChange={e => setCustomFrom(e.target.value)}
-                      className="text-xs text-slate-700 outline-none bg-transparent"
-                    />
-                  </div>
-                  <span className="text-xs text-slate-400">to</span>
-                  <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5">
-                    <IcCalendar />
-                    <input
-                      type="date"
-                      value={customTo}
-                      onChange={e => setCustomTo(e.target.value)}
-                      className="text-xs text-slate-700 outline-none bg-transparent"
-                    />
-                  </div>
-                </div>
+                <DateRangePicker
+                  from={customFrom}
+                  to={customTo}
+                  onChange={(f, t) => { setCustomFrom(f); setCustomTo(t); }}
+                />
               )}
 
               {/* Export */}
