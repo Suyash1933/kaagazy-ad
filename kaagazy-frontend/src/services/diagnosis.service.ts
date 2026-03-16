@@ -180,6 +180,10 @@ export const DiagnosisAPI = {
     return apiRequest<PatientInfo>(`/patients/${patientId}`);
   },
 
+  finalizeVisit(visitId: string): Promise<VisitResponse> {
+    return apiRequest<VisitResponse>(`/visits/${visitId}/finalize`, { method: "POST" });
+  },
+
   updatePrescription(
     visitId: string,
     prescriptionId: string,

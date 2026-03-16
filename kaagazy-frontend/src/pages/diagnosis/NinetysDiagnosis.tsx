@@ -1075,7 +1075,6 @@ const NinetysDiagnosis: React.FC = () => {
     const missing: string[] = [];
     if (!chiefComplaint.trim())                         missing.push("Chief Complaint");
     if (!vitals.some(v => v.value.trim() !== ""))       missing.push("Vitals");
-    if (selectedDiagnoses.length === 0)                 missing.push("Diagnosis");
     if (medications.length === 0)                       missing.push("Medicines");
     if (missing.length > 0) {
       showToast("Please fill in the required fields:", missing);

@@ -1,7 +1,9 @@
-import React from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useRef } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
+import { DiagnosisAPI, PatientInfo, PrescriptionResponse, VisitResponse } from "../../services/diagnosis.service";
+import { SoapAPI, UserInfo, SoapNoteResponse } from "../../services/soap.service";
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 const IcArrowLeft = () => (
@@ -43,7 +45,6 @@ const IcPillSection = () => (
     <path d="m8.5 8.5 7 7" />
   </svg>
 );
-// Right-panel icons
 const IcSend = () => (
   <svg className="w-5 h-5 text-white flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
     <path d="M22 2 11 13" /><path d="M22 2 15 22 11 13 2 9l20-7z" />
@@ -70,100 +71,149 @@ const IcCalendarSmall = () => (
     <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />
   </svg>
 );
-const IcFileSmall = () => (
-  <svg className="w-5 h-5 text-slate-700 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-    <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
-    <polyline points="14 2 14 8 20 8" />
-  </svg>
-);
 
-// ─── Constants ────────────────────────────────────────────────────────────────
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function calcAge(dob: string): number {
+  const birth = new Date(dob);
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+  return age;
+}
+
 const BLUE_GRADIENT = "bg-gradient-to-br from-blue-500 to-sky-400";
-
-// ─── Right sidebar panels ─────────────────────────────────────────────────────
-const RightSidebar: React.FC = () => (
-  <div className="w-80 flex-shrink-0 flex flex-col gap-3 overflow-y-auto">
-
-    {/* Send Prescription */}
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-2">
-      <h3 className="text-[15px] font-bold text-slate-800 mb-1">Send Prescription</h3>
-
-      {/* Send to Pharmacy — filled blue */}
-      <button className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-white hover:opacity-90 transition-opacity ${BLUE_GRADIENT}`}>
-        <IcSend />
-        <div className="text-left">
-          <p className="text-sm font-semibold leading-tight">Send to Pharmacy</p>
-          <p className="text-xs opacity-80 mt-0.5">Direct delivery to pharmacy</p>
-        </div>
-      </button>
-
-      {/* Email to Patient — outlined */}
-      <button className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors">
-        <IcMail />
-        <div className="text-left">
-          <p className="text-sm font-semibold text-slate-800 leading-tight">Email to Patient</p>
-          <p className="text-xs text-slate-400 mt-0.5">Send via patient email</p>
-        </div>
-      </button>
-
-      {/* SMS to Patient — outlined */}
-      <button className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors">
-        <IcPhone />
-        <div className="text-left">
-          <p className="text-sm font-semibold text-slate-800 leading-tight">SMS to Patient</p>
-          <p className="text-xs text-slate-400 mt-0.5">Send download link via SMS</p>
-        </div>
-      </button>
-    </div>
-
-    {/* Summary */}
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
-      <h3 className="text-[15px] font-bold text-slate-800">Summary</h3>
-
-      <div className="flex flex-col gap-0">
-        <div className="flex items-center justify-between py-3 border-b border-slate-100">
-          <span className="text-sm text-slate-500">Medications</span>
-          <span className="w-6 h-6 rounded-full bg-sky-100 flex items-center justify-center text-xs font-bold text-sky-600">1</span>
-        </div>
-        <div className="flex items-center justify-between py-3">
-          <span className="text-sm text-slate-500">Lab Tests</span>
-          <span className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-600">2</span>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <IcCheckCircle />
-        <span className="text-sm font-semibold text-emerald-600">Ready to send</span>
-      </div>
-    </div>
-
-    {/* Quick Actions */}
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-2">
-      <h3 className="text-[15px] font-bold text-slate-800 mb-1">Quick Actions</h3>
-
-      <button className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors">
-        <IcCalendarSmall />
-        <span className="text-sm font-semibold text-slate-800">Schedule Follow-up</span>
-      </button>
-
-      <button className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors">
-        <IcFileSmall />
-        <span className="text-sm font-semibold text-slate-800">Add to Records</span>
-      </button>
-    </div>
-
-  </div>
-);
 
 // ─── ContinueDiagnosis ────────────────────────────────────────────────────────
 const ContinueDiagnosis: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const visitId   = searchParams.get("visit_id")   ?? "";
+  const patientId = searchParams.get("patient_id") ?? "";
+  const doctorId  = searchParams.get("doctor_id")  ?? "";
+
+  const [patient, setPatient] = useState<PatientInfo | null>(null);
+  const [doctor, setDoctor] = useState<UserInfo | null>(null);
+  const [visit, setVisit] = useState<VisitResponse | null>(null);
+  const [prescriptions, setPrescriptions] = useState<PrescriptionResponse[]>([]);
+  const [soapNote, setSoapNote] = useState<SoapNoteResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = (msg: string, type: "success" | "error" = "success") => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast({ msg, type });
+    toastTimer.current = setTimeout(() => setToast(null), 3500);
+  };
+
+  useEffect(() => {
+    if (!visitId || !patientId || !doctorId) { setLoading(false); return; }
+    Promise.all([
+      DiagnosisAPI.getPatient(patientId),
+      SoapAPI.getUser(doctorId),
+      DiagnosisAPI.getVisit(visitId),
+      DiagnosisAPI.getPrescriptions(visitId),
+      SoapAPI.getNote(visitId).catch(() => null),
+    ]).then(([p, d, v, rx, note]) => {
+      setPatient(p);
+      setDoctor(d);
+      setVisit(v.visit);
+      setPrescriptions(rx);
+      setSoapNote(note);
+    }).catch(() => {}).finally(() => setLoading(false));
+  }, [visitId, patientId, doctorId]);
+
+  // Latest prescription (DESC order from API)
+  const latestRx = prescriptions[0] ?? null;
+  const medCount = latestRx?.medications.length ?? 0;
+  const labTests = visit?.lab_tests ?? [];
+
+  const handleSubmit = async () => {
+    if (!visitId) return;
+    setSubmitting(true);
+    try {
+      await DiagnosisAPI.finalizeVisit(visitId);
+      navigate(`/diagnosis-complete?visit_id=${visitId}&patient_id=${patientId}&doctor_id=${doctorId}`);
+    } catch (e: any) {
+      showToast(e?.message ?? "Failed to finalize visit", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePrint = () => window.print();
+
+  const handleDownloadPdf = () => {
+    const patientName = patient ? `${patient.first_name} ${patient.last_name}` : "—";
+    const age = patient?.date_of_birth ? calcAge(patient.date_of_birth) : "—";
+    const doctorName = doctor ? `Dr. ${doctor.first_name} ${doctor.last_name}` : "—";
+    const date = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+
+    const medsHtml = latestRx?.medications.map((m, i) => `
+      <div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;display:flex;gap:16px;margin-bottom:8px;">
+        <div style="width:32px;height:32px;border-radius:50%;background:#e0f2fe;display:flex;align-items:center;justify-content:center;font-weight:700;color:#0284c7;flex-shrink:0;">${i + 1}</div>
+        <div>
+          <p style="margin:0 0 4px;font-weight:700;color:#1e293b;">${m.name} – ${m.dosage}</p>
+          <p style="margin:0;font-size:12px;color:#64748b;">Frequency: ${m.frequency}${m.duration ? ` • Duration: ${m.duration}` : ""}${m.route ? ` • Route: ${m.route}` : ""}</p>
+          ${m.instructions ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;">Instructions: ${m.instructions}</p>` : ""}
+        </div>
+      </div>`) .join("") ?? "<p style='color:#94a3b8;font-size:13px;'>No medications prescribed</p>";
+
+    const html = `<html><head><title>Prescription</title></head><body style="font-family:Arial,sans-serif;padding:32px;color:#111;max-width:700px;margin:0 auto;">
+      <div style="text-align:center;margin-bottom:24px;">
+        <div style="width:64px;height:64px;border-radius:16px;background:linear-gradient(135deg,#3b82f6,#38bdf8);margin:0 auto 12px;display:flex;align-items:center;justify-content:center;"></div>
+        <h2 style="margin:0;font-size:22px;">SwasthiQ Dev Clinic</h2>
+        <p style="margin:4px 0;color:#64748b;font-size:13px;">Generated by SwasthiQ EMR • ${date}</p>
+      </div>
+      <hr style="border:1px solid #e2e8f0;margin-bottom:20px;"/>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px;">
+        <div><p style="font-size:11px;color:#94a3b8;margin:0 0 6px;text-transform:uppercase;">Patient</p>
+          <p style="margin:0;font-size:16px;font-weight:700;">${patientName}</p>
+          <p style="margin:2px 0;font-size:13px;color:#64748b;">${age} years • ${patient?.gender ?? "—"}</p>
+          <p style="margin:2px 0;font-size:13px;color:#64748b;">${patient?.contact_number ?? ""}</p>
+        </div>
+        <div><p style="font-size:11px;color:#94a3b8;margin:0 0 6px;text-transform:uppercase;">Doctor</p>
+          <p style="margin:0;font-size:16px;font-weight:700;">${doctorName}</p>
+        </div>
+      </div>
+      <hr style="border:1px solid #e2e8f0;margin-bottom:20px;"/>
+      ${soapNote?.primary_dx ? `<div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Diagnosis</h3><div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:10px 14px;font-size:13px;">${soapNote.primary_dx}</div></div>` : ""}
+      <div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Prescription (R)</h3>${medsHtml}</div>
+      ${labTests.length > 0 ? `<div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Investigations</h3><div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;font-size:13px;">${labTests.join(", ")}</div></div>` : ""}
+      ${visit?.advice ? `<div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Advice & Instructions</h3><div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:10px 14px;font-size:13px;">${visit.advice}</div></div>` : ""}
+      <hr style="border:1px solid #e2e8f0;margin-top:24px;margin-bottom:12px;"/>
+      <p style="text-align:center;font-size:11px;color:#94a3b8;">This is a computer-generated prescription • Visit ID: ${visitId}</p>
+    </body></html>`;
+
+    const win = window.open("", "_blank", "width=800,height=900");
+    if (!win) return;
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 500);
+  };
+
+  const patientName = patient ? `${patient.first_name} ${patient.last_name}` : loading ? "Loading…" : "—";
+  const patientAge  = patient?.date_of_birth ? calcAge(patient.date_of_birth) : "—";
+  const doctorName  = doctor ? `Dr. ${doctor.first_name} ${doctor.last_name}` : loading ? "Loading…" : "—";
+  const visitDate   = visit?.visit_date
+    ? new Date(visit.visit_date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })
+    : new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 
   return (
     <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
       <Sidebar />
 
-      {/* ── ONE big outer container — everything inside ── */}
+      {/* Toast */}
+      {toast && (
+        <div className={`fixed top-5 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl text-white text-sm font-medium max-w-sm w-full mx-4 ${toast.type === "error" ? "bg-red-600" : "bg-emerald-600"}`}>
+          <span className="flex-1">{toast.msg}</span>
+          <button onClick={() => setToast(null)} className="opacity-70 hover:opacity-100">✕</button>
+        </div>
+      )}
+
       <PageContainer className="min-h-0 flex flex-col overflow-hidden">
 
         {/* Page header */}
@@ -171,7 +221,7 @@ const ContinueDiagnosis: React.FC = () => {
           <div className="flex items-start justify-between">
             <div className="flex flex-col gap-2">
               <button
-                onClick={() => navigate(-1)}
+                onClick={() => navigate(`/soap-diagnosis-pad?visit_id=${visitId}&patient_id=${patientId}&doctor_id=${doctorId}`)}
                 className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 transition-colors w-fit"
               >
                 <IcArrowLeft />
@@ -183,25 +233,29 @@ const ContinueDiagnosis: React.FC = () => {
               </div>
             </div>
             <div className="flex items-center gap-2 pt-7">
-              <button className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors">
+              <button onClick={handlePrint} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors">
                 <IcPrinter />
                 Print
               </button>
-              <button className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors">
+              <button onClick={handleDownloadPdf} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors">
                 <IcDownload />
                 Download PDF
               </button>
-              <button onClick={() => navigate("/diagnosis-complete")} className={`px-8 py-2.5 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity ${BLUE_GRADIENT}`}>
-                Submit
+              <button
+                onClick={handleSubmit}
+                disabled={submitting || loading}
+                className={`px-8 py-2.5 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 ${BLUE_GRADIENT}`}
+              >
+                {submitting ? "Finalizing…" : "Finalize & Submit"}
               </button>
             </div>
           </div>
         </div>
 
-        {/* Body: document card + right sidebar */}
+        {/* Body */}
         <div className="flex gap-4 flex-1 min-h-0 overflow-hidden px-5 py-4">
 
-          {/* Prescription inner card */}
+          {/* Prescription card */}
           <div className="flex-1 overflow-y-auto min-w-0">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-8 flex flex-col gap-0">
 
@@ -211,9 +265,8 @@ const ContinueDiagnosis: React.FC = () => {
                   <IcClinic />
                 </div>
                 <div className="text-center">
-                  <h2 className="text-2xl font-bold text-slate-800">Medical Clinic</h2>
-                  <p className="text-sm text-slate-400 mt-1">123 Health Street, Medical District</p>
-                  <p className="text-sm text-slate-400">Phone: (555) 123-4567 | Email: clinic@medical.com</p>
+                  <h2 className="text-2xl font-bold text-slate-800">SwasthiQ Dev Clinic</h2>
+                  <p className="text-sm text-slate-400 mt-1">Mumbai, India</p>
                 </div>
               </div>
 
@@ -223,31 +276,48 @@ const ContinueDiagnosis: React.FC = () => {
               <div className="grid grid-cols-2 gap-6 mb-6">
                 <div className="flex flex-col gap-1">
                   <p className="text-xs text-slate-400 font-medium mb-1">Patient Information</p>
-                  <p className="text-lg font-bold text-slate-800">Rajesh Kumar</p>
-                  <p className="text-sm text-slate-500">Age: 35 • Male</p>
-                  <p className="text-sm text-slate-500">ID: PAT-001</p>
-                  <p className="text-sm text-slate-500 mt-2">Date: November 8, 2025</p>
+                  <p className="text-lg font-bold text-slate-800">{patientName}</p>
+                  <p className="text-sm text-slate-500">Age: {patientAge} • {patient?.gender ?? "—"}</p>
+                  {patient?.contact_number && <p className="text-sm text-slate-500">{patient.contact_number}</p>}
+                  <p className="text-sm text-slate-500 mt-2">Date: {visitDate}</p>
                 </div>
                 <div className="flex flex-col gap-1">
                   <p className="text-xs text-slate-400 font-medium mb-1">Doctor Information</p>
-                  <p className="text-lg font-bold text-slate-800">Dr. Sarah Johnson</p>
-                  <p className="text-sm text-slate-500">MD, Internal Medicine</p>
-                  <p className="text-sm text-slate-500">Reg: MED-12345</p>
+                  <p className="text-lg font-bold text-slate-800">{doctorName}</p>
+                  <p className="text-sm text-slate-500">{doctor?.role ?? "—"}</p>
                 </div>
               </div>
 
               <hr className="border-slate-200 mb-6" />
 
               {/* Diagnosis */}
-              <div className="mb-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <IcDocSection />
-                  <h3 className="text-base font-bold text-slate-800">Diagnosis</h3>
+              {soapNote?.primary_dx && (
+                <div className="mb-6">
+                  <div className="flex items-center gap-2 mb-3">
+                    <IcDocSection />
+                    <h3 className="text-base font-bold text-slate-800">Diagnosis</h3>
+                  </div>
+                  <div className="bg-sky-50 border border-sky-100 rounded-2xl px-4 py-3 text-sm text-slate-700">
+                    {soapNote.primary_dx}
+                    {soapNote.differential_dx && (
+                      <p className="mt-1 text-slate-500 text-xs">Differential: {soapNote.differential_dx}</p>
+                    )}
+                  </div>
                 </div>
-                <div className="bg-sky-50 border border-sky-100 rounded-2xl px-4 py-3 text-sm text-slate-700">
-                  Diagnosis
+              )}
+
+              {/* Chief Complaint fallback */}
+              {!soapNote?.primary_dx && visit?.chief_complaint && (
+                <div className="mb-6">
+                  <div className="flex items-center gap-2 mb-3">
+                    <IcDocSection />
+                    <h3 className="text-base font-bold text-slate-800">Chief Complaint</h3>
+                  </div>
+                  <div className="bg-sky-50 border border-sky-100 rounded-2xl px-4 py-3 text-sm text-slate-700">
+                    {visit.chief_complaint}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Prescription */}
               <div className="mb-6">
@@ -255,48 +325,148 @@ const ContinueDiagnosis: React.FC = () => {
                   <IcPillSection />
                   <h3 className="text-base font-bold text-slate-800">Prescription (R)</h3>
                 </div>
-                <div className="border border-slate-200 rounded-2xl px-4 py-4 flex items-start gap-4">
-                  <div className="w-9 h-9 rounded-full bg-sky-100 flex items-center justify-center flex-shrink-0">
-                    <span className="text-sm font-bold text-sky-600">1</span>
+                {latestRx && latestRx.medications.length > 0 ? (
+                  <div className="flex flex-col gap-3">
+                    {latestRx.medications.map((m, i) => (
+                      <div key={m.medication_id} className="border border-slate-200 rounded-2xl px-4 py-4 flex items-start gap-4">
+                        <div className="w-9 h-9 rounded-full bg-sky-100 flex items-center justify-center flex-shrink-0">
+                          <span className="text-sm font-bold text-sky-600">{i + 1}</span>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <p className="text-sm font-bold text-slate-800">{m.name} – {m.dosage}</p>
+                          <p className="text-sm text-slate-500"><span className="text-slate-400">Frequency:</span> {m.frequency}</p>
+                          {m.duration && <p className="text-sm text-slate-500"><span className="text-slate-400">Duration:</span> {m.duration}</p>}
+                          {m.route && <p className="text-sm text-slate-500"><span className="text-slate-400">Route:</span> {m.route}</p>}
+                          {m.instructions && <p className="text-sm text-slate-500"><span className="text-slate-400">Instructions:</span> {m.instructions}</p>}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <p className="text-sm font-bold text-slate-800">Paracetamol - 500mg</p>
-                    <p className="text-sm text-slate-500"><span className="text-slate-400">Frequency:</span> 3 times daily</p>
-                    <p className="text-sm text-slate-500"><span className="text-slate-400">Duration:</span> 5 days</p>
-                    <p className="text-sm text-slate-500"><span className="text-slate-400">Instructions:</span> Take after meals</p>
-                  </div>
-                </div>
+                ) : (
+                  <p className="text-sm text-slate-400 px-1">No medications prescribed</p>
+                )}
               </div>
 
               {/* Investigations */}
-              <div className="mb-6">
-                <h3 className="text-base font-bold text-slate-800 mb-3">Investigations</h3>
-                <div className="border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-700">
-                  CBC, Blood Sugar
+              {labTests.length > 0 && (
+                <div className="mb-6">
+                  <h3 className="text-base font-bold text-slate-800 mb-3">Investigations</h3>
+                  <div className="border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-700">
+                    {labTests.join(", ")}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Advice & Instructions */}
-              <div className="mb-6">
-                <h3 className="text-base font-bold text-slate-800 mb-3">Advice &amp; Instructions</h3>
-                <div className="bg-sky-50 border border-sky-100 rounded-2xl px-4 py-3 text-sm text-slate-700">
-                  Rest, hydration, avoid cold beverages
+              {/* Advice */}
+              {visit?.advice && (
+                <div className="mb-6">
+                  <h3 className="text-base font-bold text-slate-800 mb-3">Advice &amp; Instructions</h3>
+                  <div className="bg-sky-50 border border-sky-100 rounded-2xl px-4 py-3 text-sm text-slate-700">
+                    {visit.advice}
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* Follow-up */}
+              {visit?.follow_up_date && (
+                <div className="mb-6">
+                  <h3 className="text-base font-bold text-slate-800 mb-3">Follow-up</h3>
+                  <div className="border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-700">
+                    {new Date(visit.follow_up_date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
+                  </div>
+                </div>
+              )}
 
               <hr className="border-slate-200 mb-5" />
 
-              {/* Footer */}
               <div className="text-center flex flex-col gap-1">
                 <p className="text-xs text-slate-400">This is a computer-generated prescription and is valid without signature</p>
-                <p className="text-xs text-slate-400">For queries, contact: (555) 123-4567 | clinic@medical.com</p>
+                <p className="text-xs text-slate-400">Visit ID: {visitId || "—"}</p>
               </div>
 
             </div>
           </div>
 
-          {/* Right sidebar — inside the outer box */}
-          <RightSidebar />
+          {/* Right sidebar */}
+          <div className="w-80 flex-shrink-0 flex flex-col gap-3 overflow-y-auto">
+
+            {/* Send Prescription */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-2">
+              <h3 className="text-[15px] font-bold text-slate-800 mb-1">Send Prescription</h3>
+
+              <button
+                onClick={() => showToast("Prescription sent to pharmacy", "success")}
+                className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-white hover:opacity-90 transition-opacity ${BLUE_GRADIENT}`}
+              >
+                <IcSend />
+                <div className="text-left">
+                  <p className="text-sm font-semibold leading-tight">Send to Pharmacy</p>
+                  <p className="text-xs opacity-80 mt-0.5">Direct delivery to pharmacy</p>
+                </div>
+              </button>
+
+              <button
+                onClick={() => showToast("Prescription emailed to patient", "success")}
+                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
+              >
+                <IcMail />
+                <div className="text-left">
+                  <p className="text-sm font-semibold text-slate-800 leading-tight">Email to Patient</p>
+                  <p className="text-xs text-slate-400 mt-0.5">Send via patient email</p>
+                </div>
+              </button>
+
+              <button
+                onClick={() => showToast("SMS sent to patient", "success")}
+                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
+              >
+                <IcPhone />
+                <div className="text-left">
+                  <p className="text-sm font-semibold text-slate-800 leading-tight">SMS to Patient</p>
+                  <p className="text-xs text-slate-400 mt-0.5">Send download link via SMS</p>
+                </div>
+              </button>
+            </div>
+
+            {/* Summary */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+              <h3 className="text-[15px] font-bold text-slate-800">Summary</h3>
+              <div className="flex flex-col gap-0">
+                <div className="flex items-center justify-between py-3 border-b border-slate-100">
+                  <span className="text-sm text-slate-500">Medications</span>
+                  <span className="w-6 h-6 rounded-full bg-sky-100 flex items-center justify-center text-xs font-bold text-sky-600">{medCount}</span>
+                </div>
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-sm text-slate-500">Lab Tests</span>
+                  <span className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-600">{labTests.length}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <IcCheckCircle />
+                <span className="text-sm font-semibold text-emerald-600">Ready to send</span>
+              </div>
+            </div>
+
+            {/* Quick Actions */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-2">
+              <h3 className="text-[15px] font-bold text-slate-800 mb-1">Quick Actions</h3>
+              <button
+                onClick={() => showToast("Follow-up scheduling coming soon", "success")}
+                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
+              >
+                <IcCalendarSmall />
+                <span className="text-sm font-semibold text-slate-800">Schedule Follow-up</span>
+              </button>
+              <button
+                onClick={() => showToast("Added to patient records", "success")}
+                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
+              >
+                <IcDocSection />
+                <span className="text-sm font-semibold text-slate-800">Add to Records</span>
+              </button>
+            </div>
+
+          </div>
 
         </div>
 

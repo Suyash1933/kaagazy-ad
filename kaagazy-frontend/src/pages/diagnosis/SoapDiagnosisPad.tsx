@@ -148,6 +148,10 @@ const SoapDiagnosisPad: React.FC = () => {
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [loading, setLoading] = useState(true);
   const isDirtyRef = useRef(false);
+  const visitIdRef = useRef(visitId);
+  const soapRef = useRef<SoapNote>(INITIAL_SOAP);
+  useEffect(() => { visitIdRef.current = visitId; }, [visitId]);
+  useEffect(() => { soapRef.current = soap; }, [soap]);
 
   // Online / offline
   useEffect(() => {
@@ -198,7 +202,7 @@ const SoapDiagnosisPad: React.FC = () => {
         try {
           const noteRes = await SoapAPI.getNote(visitId);
           setSoap({
-            chiefComplaint: noteRes.chief_complaint || visitRes.visit.chief_complaint || "",
+            chiefComplaint: noteRes.chief_complaint || "",
             hpi: noteRes.hpi || "",
             ros: noteRes.ros || "",
             physicalExam: noteRes.physical_exam || "",
@@ -208,19 +212,13 @@ const SoapDiagnosisPad: React.FC = () => {
             clinicalImpression: noteRes.clinical_impression || "",
             medications: noteRes.medications_text || "",
             procedures: noteRes.procedures || "",
-            followUp: noteRes.follow_up || visitRes.visit.advice || "",
+            followUp: noteRes.follow_up || "",
             patientEducation: noteRes.patient_education || "",
             referrals: noteRes.referrals || "",
           });
         } catch (e) {
-          if (e instanceof SoapApiError && e.statusCode === 404) {
-            // No SOAP note yet — pre-fill from visit
-            setSoap(prev => ({
-              ...prev,
-              chiefComplaint: visitRes.visit.chief_complaint || "",
-              followUp: visitRes.visit.advice || "",
-            }));
-          }
+          if (!(e instanceof SoapApiError && e.statusCode === 404)) throw e;
+          // No SOAP note yet — start with blank form
         }
       } catch (_) { /* silent — show empty form */ } finally {
         setLoading(false);
@@ -235,42 +233,42 @@ const SoapDiagnosisPad: React.FC = () => {
     if (!loading) isDirtyRef.current = true;
   }, [soap, loading]);
 
-  const buildPayload = (): SoapNotePayload => ({
-    chief_complaint: soap.chiefComplaint || undefined,
-    hpi: soap.hpi || undefined,
-    ros: soap.ros || undefined,
-    physical_exam: soap.physicalExam || undefined,
-    lab_results: soap.labResults || undefined,
-    primary_dx: soap.primaryDx || undefined,
-    differential_dx: soap.differentialDx || undefined,
-    clinical_impression: soap.clinicalImpression || undefined,
-    medications_text: soap.medications || undefined,
-    procedures: soap.procedures || undefined,
-    follow_up: soap.followUp || undefined,
-    patient_education: soap.patientEducation || undefined,
-    referrals: soap.referrals || undefined,
-  });
-
   const saveDraft = useCallback(async () => {
-    if (!visitId) return;
+    const vid = visitIdRef.current;
+    const s = soapRef.current;
+    if (!vid) return;
     setSaveStatus("saving");
     try {
-      await SoapAPI.upsertNote(visitId, buildPayload());
+      await SoapAPI.upsertNote(vid, {
+        chief_complaint: s.chiefComplaint || undefined,
+        hpi: s.hpi || undefined,
+        ros: s.ros || undefined,
+        physical_exam: s.physicalExam || undefined,
+        lab_results: s.labResults || undefined,
+        primary_dx: s.primaryDx || undefined,
+        differential_dx: s.differentialDx || undefined,
+        clinical_impression: s.clinicalImpression || undefined,
+        medications_text: s.medications || undefined,
+        procedures: s.procedures || undefined,
+        follow_up: s.followUp || undefined,
+        patient_education: s.patientEducation || undefined,
+        referrals: s.referrals || undefined,
+      });
       setSaveStatus("saved");
       isDirtyRef.current = false;
-      setTimeout(() => setSaveStatus("idle"), 2000);
+      setTimeout(() => setSaveStatus(prev => prev === "saved" ? "idle" : prev), 2000);
     } catch {
       setSaveStatus("error");
-      setTimeout(() => setSaveStatus("idle"), 3000);
+      setTimeout(() => setSaveStatus(prev => prev === "error" ? "idle" : prev), 3000);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [soap, visitId]);
+  }, []); // stable — reads via refs
 
-  // Autosave every 60s if dirty
+  // Debounce auto-save: 1.5s after last change
   useEffect(() => {
-    const id = setInterval(() => { if (isDirtyRef.current) saveDraft(); }, 60_000);
-    return () => clearInterval(id);
-  }, [saveDraft]);
+    if (!isDirtyRef.current) return;
+    const timer = setTimeout(() => { if (isDirtyRef.current) saveDraft(); }, 1500);
+    return () => clearTimeout(timer);
+  }, [soap, saveDraft]);
 
   const set = (key: keyof SoapNote) => (val: string) => setSoap(prev => ({ ...prev, [key]: val }));
 
@@ -373,7 +371,7 @@ const SoapDiagnosisPad: React.FC = () => {
 
         {/* ── Header ── */}
         <header className="bg-white border-b border-border flex items-center gap-3 px-5 py-3 flex-shrink-0">
-          <button onClick={() => navigate(-1)} className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 transition text-slate-500 flex-shrink-0">
+          <button onClick={async () => { if (isDirtyRef.current) await saveDraft(); navigate(`/90sdiagnosis?patient_id=${patientId}&doctor_id=${doctorId}&visit_id=${visitId}`); }} className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 transition text-slate-500 flex-shrink-0">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
@@ -525,7 +523,7 @@ const SoapDiagnosisPad: React.FC = () => {
                 Export as PDF
               </button>
               <button
-                onClick={() => navigate("/continue-diagnosis")}
+                onClick={() => navigate(`/continue-diagnosis?visit_id=${visitId}&patient_id=${patientId}&doctor_id=${doctorId}`)}
                 className="flex items-center gap-1.5 text-xs text-white font-medium px-4 py-2 rounded-lg transition"
                 style={{ background: "linear-gradient(135deg, #34d399, #059669)" }}
               >
