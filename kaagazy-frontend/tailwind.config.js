@@ -34,6 +34,12 @@ module.exports = {
       borderRadius: {
         "2xl": "1rem",
       },
+      keyframes: {
+        fadeIn: { from: { opacity: "0", transform: "translateY(-8px) translateX(-50%)" }, to: { opacity: "1", transform: "translateY(0) translateX(-50%)" } },
+      },
+      animation: {
+        fadeIn: "fadeIn 0.2s ease",
+      },
     },
   },
   plugins: [],

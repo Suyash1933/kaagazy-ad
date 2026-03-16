@@ -895,6 +895,14 @@ const NinetysDiagnosis: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showScribeModal, setShowScribeModal] = useState(false);
   const [showAddMedicine, setShowAddMedicine] = useState(false);
+  const [toast, setToast] = useState<{ message: string; fields: string[] } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((message: string, fields: string[]) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ message, fields });
+    toastTimerRef.current = setTimeout(() => setToast(null), 4000);
+  }, []);
 
   // Track saved prescription so we can update/delete it
   const prescriptionSavedMedsCountRef = useRef<number>(0);
@@ -1062,6 +1070,18 @@ const NinetysDiagnosis: React.FC = () => {
 
   const handleContinue = async () => {
     if (isSubmitting) return;
+
+    // ── Validate required fields before proceeding ────────────────────────────
+    const missing: string[] = [];
+    if (!chiefComplaint.trim())                         missing.push("Chief Complaint");
+    if (!vitals.some(v => v.value.trim() !== ""))       missing.push("Vitals");
+    if (selectedDiagnoses.length === 0)                 missing.push("Diagnosis");
+    if (medications.length === 0)                       missing.push("Medicines");
+    if (missing.length > 0) {
+      showToast("Please fill in the required fields:", missing);
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitError(null);
     try {
@@ -1099,7 +1119,7 @@ const NinetysDiagnosis: React.FC = () => {
         }
         prescriptionSavedMedsCountRef.current = medications.length;
       }
-      navigate("/soap-diagnosis-pad");
+      navigate(`/soap-diagnosis-pad?visit_id=${vid}&patient_id=${patientId}&doctor_id=${doctorId}`);
     } catch (err) {
       const msg = err instanceof DiagnosisApiError ? err.message : "Submit failed";
       setSubmitError(msg);
@@ -1118,7 +1138,28 @@ const NinetysDiagnosis: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
-      {showScribeModal && <AIScribeModal onClose={() => setShowScribeModal(false)} onApply={() => navigate("/soap-diagnosis-pad")} />}
+      {/* ── Validation Toast ── */}
+      {toast && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[9999] flex items-start gap-3 bg-red-600 text-white px-4 py-3 rounded-2xl shadow-xl max-w-sm w-full mx-4 animate-[fadeIn_0.2s_ease]">
+          <svg className="w-5 h-5 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <div className="flex-1">
+            <p className="text-sm font-semibold">{toast.message}</p>
+            <ul className="mt-1 space-y-0.5">
+              {toast.fields.map(f => (
+                <li key={f} className="text-xs opacity-90">• {f}</li>
+              ))}
+            </ul>
+          </div>
+          <button onClick={() => setToast(null)} className="opacity-70 hover:opacity-100">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      )}
+      {showScribeModal && <AIScribeModal onClose={() => setShowScribeModal(false)} onApply={() => navigate(`/soap-diagnosis-pad?visit_id=${visitId || ""}&patient_id=${patientId}&doctor_id=${doctorId}`)} />}
       {showAddMedicine && (
         <AddMedicineModal
           onClose={() => setShowAddMedicine(false)}
