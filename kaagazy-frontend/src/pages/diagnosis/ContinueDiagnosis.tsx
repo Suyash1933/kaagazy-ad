@@ -233,10 +233,6 @@ const ContinueDiagnosis: React.FC = () => {
               </div>
             </div>
             <div className="flex items-center gap-2 pt-7">
-              <button onClick={handlePrint} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors">
-                <IcPrinter />
-                Print
-              </button>
               <button onClick={handleDownloadPdf} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors">
                 <IcDownload />
                 Download PDF
