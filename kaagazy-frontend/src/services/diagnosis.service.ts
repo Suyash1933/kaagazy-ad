@@ -56,6 +56,8 @@ export interface VitalsPayload {
   weight_unit?: "kg" | "lbs";
   height?: number;
   height_unit?: "cm" | "inches";
+  blood_sugar?: number;
+  bmi?: number;
 }
 
 export interface CreateVisitPayload {
@@ -96,6 +98,7 @@ export interface VisitWithVitalsResponse {
     oxygen_saturation?: number;
     respiratory_rate?: number;
     bmi?: number;
+    blood_sugar?: number;
   } | null;
 }
 
@@ -165,7 +168,35 @@ export const DiagnosisAPI = {
     });
   },
 
+  getVisit(visitId: string): Promise<VisitWithVitalsResponse> {
+    return apiRequest<VisitWithVitalsResponse>(`/visits/${visitId}`);
+  },
+
   getPrescriptions(visitId: string): Promise<PrescriptionResponse[]> {
     return apiRequest<PrescriptionResponse[]>(`/visits/${visitId}/prescriptions`);
   },
+
+  getPatient(patientId: string): Promise<PatientInfo> {
+    return apiRequest<PatientInfo>(`/patients/${patientId}`);
+  },
+
+  updatePrescription(
+    visitId: string,
+    prescriptionId: string,
+    payload: CreatePrescriptionPayload & { medications: MedicationPayload[] }
+  ): Promise<PrescriptionResponse> {
+    return apiRequest<PrescriptionResponse>(
+      `/visits/${visitId}/prescriptions/${prescriptionId}`,
+      { method: "PUT", body: JSON.stringify(payload) }
+    );
+  },
 };
+
+export interface PatientInfo {
+  patient_id: string;
+  first_name: string;
+  last_name: string;
+  date_of_birth: string;   // "YYYY-MM-DD"
+  gender: string;
+  contact_number?: string;
+}

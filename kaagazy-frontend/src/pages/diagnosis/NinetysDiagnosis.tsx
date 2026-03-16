@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
-import { DiagnosisAPI, DiagnosisApiError } from "../../services/diagnosis.service";
+import { DiagnosisAPI, DiagnosisApiError, PatientInfo } from "../../services/diagnosis.service";
 
 // ─── AIScribeModal ────────────────────────────────────────────────────────────
 type ScribeStep = "idle" | "selected" | "transcribing" | "done";
@@ -254,13 +254,13 @@ interface VitalEntry {
 }
 
 const VITALS: VitalEntry[] = [
-  { label: "Heart Rate",    value: "72",     unit: "bpm",   icon: <VIcHeart />,       status: "normal" },
-  { label: "Temperature",   value: "98.6",   unit: "°F",    icon: <VIcThermometer />, status: "normal" },
-  { label: "Blood Pressure",value: "120/80", unit: "mmHg",  icon: <VIcPulse />,       status: "normal" },
-  { label: "SpO2",          value: "98",     unit: "%",     icon: <VIcDroplet />,     status: "normal" },
-  { label: "Respiration",   value: "16",     unit: "/min",  icon: <VIcWind />,        status: "normal" },
-  { label: "BMI",           value: "22.4",   unit: "kg/m²", icon: <VIcScale />,       status: "normal" },
-  { label: "Blood Sugar",   value: "95",     unit: "mg/dL", icon: <VIcBloodDrop />,   status: "normal" },
+  { label: "Heart Rate",    value: "",       unit: "bpm",   icon: <VIcHeart />,       status: "normal" },
+  { label: "Temperature",   value: "",       unit: "°F",    icon: <VIcThermometer />, status: "normal" },
+  { label: "Blood Pressure",value: "",       unit: "mmHg",  icon: <VIcPulse />,       status: "normal" },
+  { label: "SpO2",          value: "",       unit: "%",     icon: <VIcDroplet />,     status: "normal" },
+  { label: "Respiration",   value: "",       unit: "/min",  icon: <VIcWind />,        status: "normal" },
+  { label: "BMI",           value: "",       unit: "kg/m²", icon: <VIcScale />,       status: "normal" },
+  { label: "Blood Sugar",   value: "",       unit: "mg/dL", icon: <VIcBloodDrop />,   status: "normal" },
 ];
 
 const STATUS_STYLE: Record<VitalEntry["status"], string> = {
@@ -392,56 +392,118 @@ const AI_DIAGNOSES: DiagnosisEntry[] = [
   { name: "Influenza (Flu)",                   icd: "J11.1",   rationale: "Seasonal pattern + systemic symptoms",   confidence: 65, confidenceColor: "#f59e0b" },
 ];
 
-const AIDiagnosticPanel: React.FC = () => (
-  <div className="w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
-    {/* Header */}
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-2">
-        <IcBrain />
-        <h2 className="text-[15px] font-bold text-slate-800">AI Diagnostic Suggestions</h2>
-      </div>
-      <span className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium">
-        <IcSparkle />
-        Powered by ML
-      </span>
-    </div>
+interface AIDiagnosticPanelProps {
+  suggestions: DiagnosisEntry[];
+  onAdd: (dx: DiagnosisEntry) => void;
+}
 
-    {/* Diagnosis cards */}
-    <div className="flex flex-col gap-3">
-      {AI_DIAGNOSES.map((dx) => (
-        <div key={dx.icd} className="border border-slate-200 rounded-xl p-3 flex flex-col gap-2.5">
-          {/* Name + confidence */}
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-bold text-slate-800 leading-snug">{dx.name}</p>
-              <p className="text-xs text-slate-500 mt-0.5">ICD:<br />{dx.icd}</p>
-            </div>
-            <div className="text-right flex-shrink-0">
-              <p className="text-2xl font-bold leading-none" style={{ color: dx.confidenceColor }}>{dx.confidence}%</p>
-              <p className="text-xs text-slate-400 mt-0.5">confidence</p>
-            </div>
-          </div>
+const AIDiagnosticPanel: React.FC<AIDiagnosticPanelProps> = ({ suggestions, onAdd }) => {
+  if (suggestions.length === 0) return null;
 
-          {/* Rationale pill */}
-          <div className="bg-slate-100 rounded-lg px-3 py-2 text-xs text-slate-600">
-            {dx.rationale}
-          </div>
-
-          {/* Progress bar */}
-          <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-            <div className="h-full bg-slate-900 rounded-full" style={{ width: `${dx.confidence}%` }} />
-          </div>
+  return (
+    <div className="w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <IcBrain />
+          <h2 className="text-[15px] font-bold text-slate-800">AI Diagnostic Suggestions</h2>
         </div>
-      ))}
-    </div>
+        <span className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium">
+          <IcSparkle />
+          Powered by ML
+        </span>
+      </div>
 
-    {/* Add custom */}
-    <button className="w-full flex items-center justify-center gap-2 py-3 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
-      <span className="text-base leading-none">+</span>
-      Add Custom Diagnosis
-    </button>
-  </div>
-);
+      {/* Diagnosis cards */}
+      <div className="flex flex-col gap-3">
+        {suggestions.map((dx) => (
+          <div key={dx.icd} className="border border-slate-200 rounded-xl p-3 flex flex-col gap-2.5">
+            {/* Name + confidence */}
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-slate-800 leading-snug">{dx.name}</p>
+                <p className="text-xs text-slate-500 mt-0.5">ICD:<br />{dx.icd}</p>
+              </div>
+              <div className="text-right flex-shrink-0 flex flex-col items-end gap-2.5">
+                <div className="flex flex-col items-end">
+                  <p className="text-2xl font-bold leading-none" style={{ color: dx.confidenceColor }}>{dx.confidence}%</p>
+                  <p className="text-xs text-slate-400 mt-0.5">confidence</p>
+                </div>
+                <button
+                  onClick={() => onAdd(dx)}
+                  className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors text-xs font-semibold flex items-center gap-1"
+                >
+                  <IcPlus /> Add
+                </button>
+              </div>
+            </div>
+
+            {/* Rationale pill */}
+            <div className="bg-slate-100 rounded-lg px-3 py-2 text-xs text-slate-600">
+              {dx.rationale}
+            </div>
+
+            {/* Progress bar */}
+            <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+              <div className="h-full bg-slate-900 rounded-full" style={{ width: `${dx.confidence}%` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Add custom */}
+      <button className="w-full flex items-center justify-center gap-2 py-3 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+        <span className="text-base leading-none">+</span>
+        Add Custom Diagnosis
+      </button>
+    </div>
+  );
+};
+
+interface SelectedDiagnosesPanelProps {
+  diagnoses: DiagnosisEntry[];
+  onRemove: (dx: DiagnosisEntry) => void;
+}
+
+const SelectedDiagnosesPanel: React.FC<SelectedDiagnosesPanelProps> = ({ diagnoses, onRemove }) => {
+  if (diagnoses.length === 0) return null;
+
+  return (
+    <div className="w-full bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <div className="w-5 h-5 rounded-md bg-blue-100 flex items-center justify-center">
+          <svg className="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
+          </svg>
+        </div>
+        <h2 className="text-[15px] font-bold text-slate-800">Selected Diagnoses</h2>
+      </div>
+      <div className="flex flex-col gap-3">
+        {diagnoses.map((dx) => (
+          <div key={dx.icd} className="border border-blue-200 bg-blue-50/50 rounded-xl p-3 flex flex-col gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-slate-800 leading-snug">{dx.name}</p>
+                <p className="text-xs text-slate-500 mt-0.5">ICD:<br />{dx.icd}</p>
+              </div>
+              <div className="text-right flex-shrink-0">
+                <button
+                  onClick={() => onRemove(dx)}
+                  className="px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition-colors text-xs font-semibold flex items-center gap-1"
+                >
+                  <IcX /> Remove
+                </button>
+              </div>
+            </div>
+            <div className="bg-white rounded-lg px-3 py-2 text-xs text-slate-600 border border-slate-100">
+              {dx.rationale}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
 
 // ─── Clinical Notes panel ─────────────────────────────────────────────────────
 const IcFileText = () => (
@@ -528,15 +590,21 @@ const IcPlus = () => (
 const KITS = ["Fever Kit", "Cold & Flu", "Diabetes Set", "Pain Relief"];
 const MedicineKitsPanel: React.FC = () => (
   <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3">
-    <div className="flex items-center gap-2">
-      <IcPill />
-      <h2 className="text-[15px] font-bold text-slate-800">Medicine Kits</h2>
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2">
+        <IcPill />
+        <h2 className="text-[15px] font-bold text-slate-800">Medicine Kits</h2>
+      </div>
+      <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">
+        Coming Soon
+      </span>
     </div>
     <div className="grid grid-cols-2 gap-2">
       {KITS.map((kit) => (
         <button
           key={kit}
-          className="border border-slate-200 rounded-xl py-3 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors text-left"
+          disabled
+          className="border border-slate-100 rounded-xl py-3 px-3 text-sm font-medium text-slate-400 bg-slate-50 cursor-not-allowed text-left"
         >
           {kit}
         </button>
@@ -772,12 +840,19 @@ const FollowUpPanel: React.FC<FollowUpPanelProps> = ({ value, onChange }) => (
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const BLUE_GRADIENT = "bg-gradient-to-br from-blue-500 to-sky-400";
-const STEPS = [
-  { label: "Vitals Recorded", done: true  },
-  { label: "Chief Complaint", done: true  },
-  { label: "Diagnosis",       done: false },
-  { label: "Medicines",       done: true  },
-];
+function calcAge(dob: string): number {
+  const birth = new Date(dob);
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+  return age;
+}
+
+function fmtPatientId(uuid: string): string {
+  // Show first segment of UUID as display ID, e.g. "PAT-44444444"
+  return `PAT-${uuid.split("-")[0].toUpperCase()}`;
+}
 
 // ─── NinetysDiagnosis ─────────────────────────────────────────────────────────
 
@@ -794,12 +869,14 @@ function buildVitalsPayload(vitals: VitalEntry[]): import("../../services/diagno
     temperature:     num(get("Temperature")),
     temperature_unit: "Celsius",
     oxygen_saturation: num(get("SpO2")),
+    blood_sugar:     num(get("Blood Sugar")),
+    bmi:             num(get("BMI")),
   };
 }
 
 const NinetysDiagnosis: React.FC = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const patientId = searchParams.get("patient_id") ?? "";
   const doctorId  = searchParams.get("doctor_id")  ?? "";
 
@@ -807,17 +884,21 @@ const NinetysDiagnosis: React.FC = () => {
   const [notes, setNotes] = useState("");
   const [advice, setAdvice] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
-  const [labTests, setLabTests] = useState("CBC, Blood Sugar");
+  const [labTests, setLabTests] = useState("");
+  const [patient, setPatient] = useState<PatientInfo | null>(null);
   const [vitals, setVitals] = useState<VitalEntry[]>(() => VITALS.map(v => ({ ...v })));
-  const [medications, setMedications] = useState<MedicationItem[]>([
-    { id: 1, name: "Paracetamol", dosage: "500mg", frequency: "3 times daily", route: "Oral", duration: "5 days", quantity: "", instructions: "" },
-  ]);
+  const [medications, setMedications] = useState<MedicationItem[]>([]);
+  const [selectedDiagnoses, setSelectedDiagnoses] = useState<DiagnosisEntry[]>([]);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [visitId, setVisitId] = useState<string | null>(null);
+  const [visitId, setVisitId] = useState<string | null>(() => searchParams.get("visit_id"));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showScribeModal, setShowScribeModal] = useState(false);
   const [showAddMedicine, setShowAddMedicine] = useState(false);
+
+  // Track saved prescription so we can update/delete it
+  const prescriptionSavedMedsCountRef = useRef<number>(0);
+  const savedPrescriptionIdRef = useRef<string | null>(null);
 
   const handleVitalUpdate = (index: number, value: string) => {
     setVitals(prev => prev.map((v, i) => i === index ? { ...v, value } : v));
@@ -827,6 +908,78 @@ const NinetysDiagnosis: React.FC = () => {
   const isDirtyRef = useRef(false);
   const visitIdRef = useRef<string | null>(visitId);
   visitIdRef.current = visitId;
+
+  // ── Fetch patient info ───────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!patientId) return;
+    DiagnosisAPI.getPatient(patientId).then(setPatient).catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Restore form from DB when visit_id is already in the URL (e.g. after reload) ──
+  useEffect(() => {
+    const vid = searchParams.get("visit_id");
+    if (!vid) return;
+
+    // Restore visit + vitals
+    DiagnosisAPI.getVisit(vid).then(res => {
+      // reset dirty flag so auto-save doesn't fire on the restored state changes
+      isDirtyRef.current = false;
+      if (res.visit.chief_complaint) setChiefComplaint(res.visit.chief_complaint);
+      if (res.visit.notes) setNotes(res.visit.notes);
+      if (res.visit.advice) setAdvice(res.visit.advice);
+      if (res.visit.follow_up_date) setFollowUpDate(res.visit.follow_up_date);
+      if (res.visit.lab_tests?.length) setLabTests(res.visit.lab_tests.join(", "));
+      if (res.vitals) {
+        const v = res.vitals;
+        setVitals(prev => prev.map(entry => {
+          if (entry.label === "Heart Rate" && v.heart_rate != null) return { ...entry, value: String(v.heart_rate) };
+          if (entry.label === "Temperature" && v.temperature != null) return { ...entry, value: String(v.temperature) };
+          if (entry.label === "Blood Pressure") {
+            const sys = v.blood_pressure_systolic;
+            const dia = v.blood_pressure_diastolic;
+            if (sys != null && dia != null) return { ...entry, value: `${sys}/${dia}` };
+            if (sys != null) return { ...entry, value: String(sys) };
+            if (dia != null) return { ...entry, value: `/${dia}` };
+          }
+          if (entry.label === "SpO2" && v.oxygen_saturation != null) return { ...entry, value: String(v.oxygen_saturation) };
+          if (entry.label === "Respiration" && v.respiratory_rate != null) return { ...entry, value: String(v.respiratory_rate) };
+          if (entry.label === "BMI" && v.bmi != null) return { ...entry, value: String(v.bmi) };
+          if (entry.label === "Blood Sugar" && v.blood_sugar != null) return { ...entry, value: String(v.blood_sugar) };
+          return entry;
+        }));
+      }
+    }).catch(() => { /* visit not found — start fresh */ });
+
+    // Restore medicines from prescriptions
+    DiagnosisAPI.getPrescriptions(vid).then(prescriptions => {
+      isDirtyRef.current = false;
+      const allMeds: MedicationItem[] = [];
+      if (prescriptions.length > 0) {
+        // Backend returns ordered by prescribed_at DESC, so the 0th item is the latest saved prescription draft.
+        const latestRx = prescriptions[0];
+        for (const med of latestRx.medications) {
+          allMeds.push({
+            id: Date.now() + Math.random(),
+            name: med.name,
+            dosage: med.dosage,
+            frequency: med.frequency,
+            route: med.route ?? "",
+            duration: med.duration ?? "",
+            quantity: med.quantity != null ? String(med.quantity) : "",
+            instructions: med.instructions ?? "",
+          });
+        }
+      }
+      // Always track the latest prescription id (even if Discontinued with 0 meds)
+      savedPrescriptionIdRef.current = prescriptions[0].prescription_id;
+      prescriptionSavedMedsCountRef.current = allMeds.length;
+      if (allMeds.length > 0) {
+        setMedications(allMeds);
+      }
+    }).catch(() => { /* no prescriptions — start fresh */ });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const buildVisitPayload = useCallback(() => ({
     patient_id: patientId,
@@ -861,7 +1014,31 @@ const NinetysDiagnosis: React.FC = () => {
         vid = res.visit.visit_id;
         setVisitId(vid);
         visitIdRef.current = vid;
+        setSearchParams(p => { p.set("visit_id", vid!); return p; }, { replace: true });
       }
+
+      // Sync medicines: PUT if prescription already exists, POST for first create
+      if (vid && medications.length !== prescriptionSavedMedsCountRef.current) {
+        const medPayload = medications.map(m => ({
+          name: m.name,
+          dosage: m.dosage,
+          frequency: m.frequency,
+          route: m.route || undefined,
+          duration: m.duration || undefined,
+          quantity: m.quantity ? parseInt(m.quantity, 10) : undefined,
+          instructions: m.instructions || undefined,
+        }));
+        if (savedPrescriptionIdRef.current) {
+          // Update in-place (empty list → Discontinued, preserves audit row)
+          await DiagnosisAPI.updatePrescription(vid, savedPrescriptionIdRef.current, { medications: medPayload });
+        } else if (medications.length > 0) {
+          // First save — create the prescription
+          const rx = await DiagnosisAPI.createPrescription(vid, { medications: medPayload });
+          savedPrescriptionIdRef.current = rx.prescription_id;
+        }
+        prescriptionSavedMedsCountRef.current = medications.length;
+      }
+
       setSaveStatus("saved");
       setTimeout(() => setSaveStatus("idle"), 2000);
     } catch (err) {
@@ -871,7 +1048,7 @@ const NinetysDiagnosis: React.FC = () => {
       setTimeout(() => setSaveStatus("idle"), 3000);
     }
   }, [patientId, doctorId, chiefComplaint, notes, advice, followUpDate, labTests,
-      vitals, buildVisitPayload]);
+      vitals, medications, buildVisitPayload]);
 
   // ── Debounced auto-save (1.5 s after last change) ───────────────────────────
   useEffect(() => {
@@ -904,18 +1081,23 @@ const NinetysDiagnosis: React.FC = () => {
           vitals: buildVitalsPayload(vitals),
         });
       }
-      if (medications.length > 0) {
-        await DiagnosisAPI.createPrescription(vid!, {
-          medications: medications.map(m => ({
-            name: m.name,
-            dosage: m.dosage,
-            frequency: m.frequency,
-            route: m.route || undefined,
-            duration: m.duration || undefined,
-            quantity: m.quantity ? parseInt(m.quantity, 10) : undefined,
-            instructions: m.instructions || undefined,
-          })),
-        });
+      if (medications.length !== prescriptionSavedMedsCountRef.current) {
+        const medPayload = medications.map(m => ({
+          name: m.name,
+          dosage: m.dosage,
+          frequency: m.frequency,
+          route: m.route || undefined,
+          duration: m.duration || undefined,
+          quantity: m.quantity ? parseInt(m.quantity, 10) : undefined,
+          instructions: m.instructions || undefined,
+        }));
+        if (savedPrescriptionIdRef.current) {
+          await DiagnosisAPI.updatePrescription(vid!, savedPrescriptionIdRef.current, { medications: medPayload });
+        } else if (medications.length > 0) {
+          const rx = await DiagnosisAPI.createPrescription(vid!, { medications: medPayload });
+          savedPrescriptionIdRef.current = rx.prescription_id;
+        }
+        prescriptionSavedMedsCountRef.current = medications.length;
       }
       navigate("/soap-diagnosis-pad");
     } catch (err) {
@@ -926,7 +1108,13 @@ const NinetysDiagnosis: React.FC = () => {
     }
   };
 
-  const progress = Math.round((STEPS.filter(s => s.done).length / STEPS.length) * 100);
+  const steps = [
+    { label: "Vitals Recorded", done: vitals.some(v => v.value.trim() !== "") },
+    { label: "Chief Complaint", done: chiefComplaint.trim().length > 0 },
+    { label: "Diagnosis",       done: selectedDiagnoses.length > 0 },
+    { label: "Medicines",       done: medications.length > 0 },
+  ];
+  const progress = Math.round((steps.filter(s => s.done).length / steps.length) * 100);
 
   return (
     <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
@@ -951,15 +1139,14 @@ const NinetysDiagnosis: React.FC = () => {
               <div>
                 <h1 className="text-[15px] font-bold text-slate-900 leading-tight">Diagnosis Pad</h1>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Patient: Rajesh Kumar&nbsp;•&nbsp;Age: 35&nbsp;•&nbsp;ID: PAT-001
+                  {patient
+                    ? `Patient: ${patient.first_name} ${patient.last_name}\u00a0•\u00a0Age: ${calcAge(patient.date_of_birth)}\u00a0•\u00a0ID: ${fmtPatientId(patient.patient_id)}`
+                    : patientId ? `ID: ${fmtPatientId(patientId)}` : "Loading patient…"}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-blue-200 bg-blue-50 text-blue-600 text-xs font-medium select-none cursor-default">
-                <IcClock />Draft
-              </button>
               <button onClick={() => setShowScribeModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium hover:bg-purple-100 transition-colors">
                 <IcSparkle />AI Scribe
               </button>
@@ -1003,7 +1190,7 @@ const NinetysDiagnosis: React.FC = () => {
             <div className="h-full bg-slate-900 rounded-full transition-all duration-500" style={{ width: `${progress}%` }} />
           </div>
           <div className="flex items-center gap-5">
-            {STEPS.map((step) => (
+            {steps.map((step) => (
               <div key={step.label} className="flex items-center gap-1 text-xs text-slate-500">
                 {step.done ? <IcCheckCircle /> : <IcInfoCircle />}
                 {step.label}
@@ -1023,7 +1210,14 @@ const NinetysDiagnosis: React.FC = () => {
           {/* Center: Chief Complaint + AI Diagnostic + Clinical Notes stacked — widest column */}
           <div className="flex-1 flex flex-col gap-3 overflow-y-auto min-w-0">
             <ChiefComplaintPanel value={chiefComplaint} onChange={setChiefComplaint} onScribeClick={() => setShowScribeModal(true)} />
-            <AIDiagnosticPanel />
+            <SelectedDiagnosesPanel
+              diagnoses={selectedDiagnoses}
+              onRemove={(dx) => setSelectedDiagnoses((prev) => prev.filter((d) => d.icd !== dx.icd))}
+            />
+            <AIDiagnosticPanel
+              suggestions={AI_DIAGNOSES.filter(dx => !selectedDiagnoses.some(s => s.icd === dx.icd))}
+              onAdd={(dx) => setSelectedDiagnoses((prev) => [...prev, dx])}
+            />
             <ClinicalNotesPanel value={notes} onChange={setNotes} />
           </div>
 
