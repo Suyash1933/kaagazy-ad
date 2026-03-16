@@ -11,6 +11,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.api.v1.endpoints import onboarding, patients
 from app.modules.visit.router import router as visits_router
 from app.modules.prescription.router import router as prescriptions_router
+from app.modules.soap_note.router import router as soap_note_router
+from app.modules.soap_note import models as soap_note_models  # noqa: F401
 from app.core.config import settings
 from app.core.db import Base, engine
 from app.core.exceptions import register_exception_handlers
@@ -267,6 +269,29 @@ def _apply_migrations() -> None:
             END $$;
         """))
 
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS soap_notes (
+                soap_note_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                visit_id UUID NOT NULL UNIQUE REFERENCES visits(visit_id) ON DELETE CASCADE,
+                chief_complaint TEXT,
+                hpi TEXT,
+                ros TEXT,
+                physical_exam TEXT,
+                lab_results TEXT,
+                primary_dx TEXT,
+                differential_dx TEXT,
+                clinical_impression TEXT,
+                medications_text TEXT,
+                procedures TEXT,
+                follow_up TEXT,
+                patient_education TEXT,
+                referrals TEXT,
+                created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+                updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+                created_by UUID REFERENCES users(user_id)
+            )
+        """))
+
     logger.info("Schema migrations applied")
 
 
@@ -357,6 +382,7 @@ app.include_router(patients.router, prefix="/api/v1", tags=["patients"])
 app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
 app.include_router(visits_router, prefix="/api/v1", tags=["visits"])
 app.include_router(prescriptions_router, prefix="/api/v1", tags=["prescriptions"])
+app.include_router(soap_note_router, prefix="/api/v1", tags=["soap-notes"])
 
 
 @app.get("/")
