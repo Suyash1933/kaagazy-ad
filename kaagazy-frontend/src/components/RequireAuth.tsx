@@ -1,62 +1,84 @@
-// src/components/RequireAuth.tsx
 import React, { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { getCurrentUser } from "aws-amplify/auth";
-import { OnboardingAPI } from "../services/onboarding.service";
+import { getCurrentUser, signOut } from "aws-amplify/auth";
+import { OnboardingAPI, OnboardingApiError } from "../services/onboarding.service";
+import { logger } from "../utils/logger";
 
-/**
- * Ordered list of onboarding steps.
- * Index 0 is the first step, last index is the last step before completion.
- */
 const STEP_ORDER = [
   "clinic_details_pending",
   "documents_pending",
   "email_verification_pending",
 ] as const;
 
-/** Maps each onboarding status to its route. */
 const STATUS_TO_ROUTE: Record<string, string> = {
   clinic_details_pending: "/onboarding/clinic-details",
   documents_pending: "/onboarding/documents",
   email_verification_pending: "/onboarding/email-verification",
 };
 
-/** Maps each onboarding route to its status key (reverse of STATUS_TO_ROUTE). */
 const ROUTE_TO_STATUS: Record<string, string> = {
   "/onboarding/clinic-details": "clinic_details_pending",
   "/onboarding/documents": "documents_pending",
   "/onboarding/email-verification": "email_verification_pending",
 };
 
+const CHECK_TIMEOUT_MS = 10_000;
+
 const RequireAuth: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
   const [authorized, setAuthorized] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setAuthorized(false);
+    setAuthError(null);
+
+    const timeoutId = setTimeout(() => {
+      if (!cancelled) {
+        cancelled = true;
+        setAuthError(
+          "Session check is taking too long. Please retry or log out."
+        );
+      }
+    }, CHECK_TIMEOUT_MS);
 
     const check = async () => {
-      // Step 1: Verify the user is authenticated.
-      try {
-        await getCurrentUser();
-      } catch {
-        if (!cancelled) {
+      const [userResult, meResult] = await Promise.allSettled([
+        getCurrentUser(),
+        OnboardingAPI.getMe(),
+      ]);
+
+      if (userResult.status === "rejected") {
+        if (!cancelled) navigate("/login", { replace: true });
+        return;
+      }
+
+      if (meResult.status === "rejected") {
+        if (cancelled) return;
+        const err = meResult.reason;
+        const status = err instanceof OnboardingApiError ? err.statusCode : 0;
+        if (status === 404) {
+          logger.warn(
+            "RequireAuth: getMe() returned 404 — user record missing from DB, redirecting to role selection"
+          );
+          navigate("/auth/role", { replace: true });
+        } else if (status === 401 || status === 403) {
           navigate("/login", { replace: true });
+        } else {
+          logger.error("RequireAuth: getMe() failed", status);
+          setAuthError(
+            "Unable to reach the server. Please check your connection and try again."
+          );
         }
         return;
       }
 
-      // Step 2: Check the user has selected a role (DB is authoritative).
-      try {
-        const { role } = await OnboardingAPI.getMe();
-        if (!role) {
-          if (!cancelled) navigate("/auth/role", { replace: true });
-          return;
-        }
-      } catch {
+      const { role } = meResult.value;
+      if (!role) {
         if (!cancelled) navigate("/auth/role", { replace: true });
         return;
       }
@@ -65,16 +87,24 @@ const RequireAuth: React.FC = () => {
       try {
         const { onboarding_status } = await OnboardingAPI.getStatus();
         onboardingStatus = onboarding_status;
-      } catch {
-        // User not yet in DB — start from the first onboarding step.
-        onboardingStatus = "clinic_details_pending";
+      } catch (err) {
+        if (cancelled) return;
+        const status = err instanceof OnboardingApiError ? err.statusCode : 0;
+        if (status === 404) {
+          onboardingStatus = "clinic_details_pending";
+        } else {
+          logger.error("RequireAuth: getStatus() failed", status);
+          setAuthError(
+            "Unable to load your session. Please try again or log out and back in."
+          );
+          return;
+        }
       }
 
       if (cancelled) return;
 
       const isOnboardingRoute = location.pathname.startsWith("/onboarding");
 
-      // Step 4: Onboarding complete — only allow dashboard.
       if (onboardingStatus === "completed") {
         if (isOnboardingRoute) {
           navigate("/dashboard", { replace: true });
@@ -84,7 +114,6 @@ const RequireAuth: React.FC = () => {
         return;
       }
 
-      // Step 5: Onboarding not complete — block dashboard access.
       if (!isOnboardingRoute) {
         const pendingRoute =
           STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
@@ -92,7 +121,6 @@ const RequireAuth: React.FC = () => {
         return;
       }
 
-      // Step 6: On an onboarding route — block access to future steps.
       const routeStatus = ROUTE_TO_STATUS[location.pathname];
       if (routeStatus) {
         const userStepIndex = STEP_ORDER.indexOf(
@@ -103,7 +131,6 @@ const RequireAuth: React.FC = () => {
         );
 
         if (routeStepIndex > userStepIndex) {
-          // User is trying to jump ahead — redirect to their current pending step.
           const pendingRoute =
             STATUS_TO_ROUTE[onboardingStatus] ?? "/onboarding/clinic-details";
           navigate(pendingRoute, { replace: true });
@@ -111,16 +138,50 @@ const RequireAuth: React.FC = () => {
         }
       }
 
-      // Authenticated, onboarding in progress, on a valid step — allow.
       setAuthorized(true);
     };
 
-    check();
+    check().finally(() => clearTimeout(timeoutId));
 
     return () => {
       cancelled = true;
+      clearTimeout(timeoutId);
     };
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, retryCount]);
+
+  if (authError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F5F5F7]">
+        <div className="max-w-sm w-full mx-4 rounded-2xl bg-white shadow-sm border border-slate-200 p-8 text-center space-y-4">
+          <p className="text-sm text-slate-600">{authError}</p>
+          <div className="flex gap-3 justify-center">
+            <button
+              onClick={() => {
+                setAuthError(null);
+                setRetryCount(c => c + 1);
+              }}
+              className="rounded-full bg-[#0066ff] px-5 py-2 text-sm font-medium text-white hover:bg-[#0051cc]"
+            >
+              Retry
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  await signOut();
+                } catch {
+                  // best-effort; still redirect even if signOut fails
+                }
+                navigate("/login", { replace: true });
+              }}
+              className="rounded-full border border-slate-200 px-5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Log out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!authorized) {
     return (

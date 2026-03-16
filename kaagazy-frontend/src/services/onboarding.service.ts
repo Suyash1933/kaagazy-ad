@@ -13,6 +13,7 @@ export class OnboardingApiError extends Error {
   }
 }
 
+/** Makes an authenticated API request to the specified endpoint and returns the parsed response data of type T. */
 async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -26,15 +27,13 @@ async function apiRequest<T>(
   }
 
   try {
-    const session = await fetchAuthSession();
-    // Use the ID token so the backend can read the user's real email, name,
-    // and custom:role attributes directly from the JWT claims.
+    const session = await fetchAuthSession({ forceRefresh: false });
     const token = session.tokens?.idToken?.toString();
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
   } catch {
-    // Not authenticated
+    // not authenticated — request proceeds without a token
   }
 
   const config: RequestInit = {
@@ -92,8 +91,15 @@ export interface DocumentData {
   file_path: string;
 }
 
+export interface DocumentUrlsData {
+  doc_aadhar_url: string | null;
+  doc_medical_registration_url: string | null;
+  doc_medical_degree_url: string | null;
+  doc_experience_url: string | null;
+}
+
 export interface PresignedUrlEntry {
-  upload_url: string | null;  // null = dev mode, skip actual upload
+  upload_url: string | null;
   s3_key: string;
 }
 
@@ -167,7 +173,27 @@ export const OnboardingAPI = {
     });
   },
 
-  listDocuments(): Promise<DocumentData[]> {
-    return apiRequest<DocumentData[]>("/onboarding/documents");
+  uploadDocument(
+    documentType: string,
+    file: File
+  ): Promise<DocumentData> {
+    const formData = new FormData();
+    formData.append("document_type", documentType);
+    formData.append("file", file);
+
+    return apiRequest<DocumentData>("/onboarding/documents", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  listDocuments(): Promise<DocumentUrlsData> {
+    return apiRequest<DocumentUrlsData>("/onboarding/documents");
+  },
+
+  getDocumentViewUrl(docField: string): Promise<{ view_url: string }> {
+    return apiRequest<{ view_url: string }>(
+      `/onboarding/documents/view-url?doc_field=${encodeURIComponent(docField)}`
+    );
   },
 };
