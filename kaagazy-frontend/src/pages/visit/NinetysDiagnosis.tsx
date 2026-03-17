@@ -256,7 +256,7 @@ interface VitalEntry {
 
 const VITALS: VitalEntry[] = [
   { label: "Heart Rate",    value: "", unit: "bpm",   icon: <VIcHeart />,       status: "normal", placeholder: "72"     },
-  { label: "Temperature",   value: "", unit: "°F",    icon: <VIcThermometer />, status: "normal", placeholder: "98.6"   },
+  { label: "Temperature",   value: "", unit: "°C",    icon: <VIcThermometer />, status: "normal", placeholder: "37.0"   },
   { label: "Blood Pressure",value: "", unit: "mmHg",  icon: <VIcPulse />,       status: "normal", placeholder: "120/80" },
   { label: "SpO2",          value: "", unit: "%",     icon: <VIcDroplet />,     status: "normal", placeholder: "98"     },
   { label: "Respiration",   value: "", unit: "/min",  icon: <VIcWind />,        status: "normal", placeholder: "16"     },
@@ -291,20 +291,20 @@ const VITAL_VALIDATORS: VitalValidator[] = [
       return "normal";
     },
   },
-  // Temperature — decimal, 90–110 °F
+  // Temperature — decimal, 32–43 °C (covers hypothermia therapy to hyperpyrexia)
   {
     filter: v => v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"),
     validate: v => {
       if (!v) return null;
       const n = parseFloat(v);
-      if (isNaN(n) || n < 90 || n > 110) return "Expected 90–110 °F";
+      if (isNaN(n) || n < 32 || n > 43) return "Expected 32–43 °C";
       return null;
     },
     getStatus: v => {
       const n = parseFloat(v);
       if (!v || isNaN(n)) return "normal";
-      if (n > 99.5) return "high";
-      if (n < 97)   return "low";
+      if (n > 37.5) return "high";
+      if (n < 36)   return "low";
       return "normal";
     },
   },
