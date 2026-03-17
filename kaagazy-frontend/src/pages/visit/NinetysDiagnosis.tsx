@@ -1240,15 +1240,15 @@ const NinetysDiagnosis: React.FC = () => {
         </div>
 
         {/* ── Body ── */}
-        <div className="flex gap-3 flex-1 min-h-0 p-3">
+        <div className="flex flex-col xl:flex-row gap-3 flex-1 min-h-0 p-3 overflow-y-auto xl:overflow-hidden">
 
           {/* Left: Vitals Overview */}
-          <div className="w-72 flex-shrink-0 overflow-y-auto">
+          <div className="w-full xl:w-72 xl:flex-shrink-0 xl:overflow-y-auto">
             <VitalsOverview vitals={vitals} onUpdate={handleVitalUpdate} />
           </div>
 
           {/* Center: Chief Complaint + AI Diagnostic + Clinical Notes stacked — widest column */}
-          <div className="flex-1 flex flex-col gap-3 overflow-y-auto min-w-0">
+          <div className="w-full xl:flex-1 flex flex-col gap-3 xl:overflow-y-auto min-w-0">
             <ChiefComplaintPanel value={chiefComplaint} onChange={setChiefComplaint} onScribeClick={() => setShowScribeModal(true)} />
             <SelectedDiagnosesPanel
               diagnoses={selectedDiagnoses}
@@ -1262,7 +1262,7 @@ const NinetysDiagnosis: React.FC = () => {
           </div>
 
           {/* Right: Medicine Kits, Prescription, Lab Tests, Advice, Follow-Up */}
-          <div className="w-72 flex-shrink-0 flex flex-col gap-3 overflow-y-auto">
+          <div className="w-full xl:w-72 xl:flex-shrink-0 flex flex-col gap-3 xl:overflow-y-auto">
 
             {/* Medicine Kits */}
             <MedicineKitsPanel />

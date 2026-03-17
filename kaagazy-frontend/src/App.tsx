@@ -11,12 +11,12 @@ import ClinicDetailsPage from "./pages/onboarding/ClinicDetailsPage";
 import DocumentUploadPage from "./pages/onboarding/DocumentUploadPage";
 import EmailVerificationPage from "./pages/onboarding/EmailVerificationPage";
 import RequireAuth from "./components/RequireAuth";
-import SoapDiagnosisPad from "./pages/diagnosis/SoapDiagnosisPad";
-import NinetysDiagnosis from "./pages/diagnosis/NinetysDiagnosis";
-import ContinueDiagnosis from "./pages/diagnosis/ContinueDiagnosis";
-import DiagnosisComplete from "./pages/diagnosis/DiagnosisComplete";
+import SoapDiagnosisPad from "./pages/visit/SoapDiagnosisPad";
+import NinetysDiagnosis from "./pages/visit/NinetysDiagnosis";
+import ContinueDiagnosis from "./pages/visit/ContinueDiagnosis";
+import DiagnosisComplete from "./pages/visit/DiagnosisComplete";
 import RosterPage from "./pages/roster/RosterPage";
-import StartVisitPage from "./pages/diagnosis/StartVisitPage";
+import StartVisitPage from "./pages/visit/StartVisitPage";
 
 const App: React.FC = () => {
   return (

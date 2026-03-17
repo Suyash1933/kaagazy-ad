@@ -49,7 +49,7 @@ const DiagnosisComplete: React.FC = () => {
       <Sidebar />
 
       <PageContainer className="overflow-y-auto">
-        <div className="flex flex-col items-center px-10 py-10 gap-6 w-full">
+        <div className="flex flex-col items-center px-4 sm:px-10 py-6 sm:py-10 gap-6 w-full">
 
           {/* ── Header ── */}
           <div className="flex flex-col items-center gap-5 w-full">
@@ -70,7 +70,7 @@ const DiagnosisComplete: React.FC = () => {
             </div>
 
             {/* Buttons */}
-            <div className="flex flex-row gap-3 w-full mt-1">
+            <div className="flex flex-col sm:flex-row gap-3 w-full mt-1">
               <button
                 onClick={() => navigate("/dashboard")}
                 className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-xl border-2 border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition-colors"
@@ -106,7 +106,7 @@ const DiagnosisComplete: React.FC = () => {
             </div>
 
             {/* Three status cards */}
-            <div className="flex gap-4 px-6 py-5">
+            <div className="flex flex-col sm:flex-row gap-4 px-6 py-5">
               {/* Diagnosis */}
               <div className="flex-1 flex flex-col items-center gap-3 bg-cyan-50 rounded-2xl py-6">
                 <div className="w-14 h-14 rounded-2xl bg-cyan-500 flex items-center justify-center shadow">

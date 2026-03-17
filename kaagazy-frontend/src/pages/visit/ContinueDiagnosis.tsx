@@ -218,7 +218,7 @@ const ContinueDiagnosis: React.FC = () => {
 
         {/* Page header */}
         <div className="px-6 py-5 border-b border-slate-100 flex-shrink-0">
-          <div className="flex items-start justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-2">
               <button
                 onClick={() => navigate(`/soap-diagnosis-pad?visit_id=${visitId}&patient_id=${patientId}&doctor_id=${doctorId}`)}
@@ -249,10 +249,10 @@ const ContinueDiagnosis: React.FC = () => {
         </div>
 
         {/* Body */}
-        <div className="flex gap-4 flex-1 min-h-0 overflow-hidden px-5 py-4">
+        <div className="flex flex-col xl:flex-row gap-4 flex-1 min-h-0 overflow-y-auto xl:overflow-hidden px-5 py-4">
 
           {/* Prescription card */}
-          <div className="flex-1 overflow-y-auto min-w-0">
+          <div className="w-full xl:flex-1 xl:overflow-y-auto min-w-0">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-8 flex flex-col gap-0">
 
               {/* Clinic branding */}
@@ -269,7 +269,7 @@ const ContinueDiagnosis: React.FC = () => {
               <hr className="border-slate-200 mb-6" />
 
               {/* Patient + Doctor info */}
-              <div className="grid grid-cols-2 gap-6 mb-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
                 <div className="flex flex-col gap-1">
                   <p className="text-xs text-slate-400 font-medium mb-1">Patient Information</p>
                   <p className="text-lg font-bold text-slate-800">{patientName}</p>
@@ -384,7 +384,7 @@ const ContinueDiagnosis: React.FC = () => {
           </div>
 
           {/* Right sidebar */}
-          <div className="w-80 flex-shrink-0 flex flex-col gap-3 overflow-y-auto">
+          <div className="w-full xl:w-80 xl:flex-shrink-0 flex flex-col gap-3 xl:overflow-y-auto">
 
             {/* Send Prescription */}
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-2">
