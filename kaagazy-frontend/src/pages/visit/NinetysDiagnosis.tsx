@@ -267,22 +267,14 @@ const VITALS: VitalEntry[] = [
 type VitalValidator = {
   /** Strip characters that are never valid for this field */
   filter: (v: string) => string;
-  /** Return an error string, or null if valid (empty = always valid) */
-  validate: (v: string) => string | null;
   /** Derive status badge from the current value */
   getStatus: (v: string) => VitalEntry["status"];
 };
 
 const VITAL_VALIDATORS: VitalValidator[] = [
-  // Heart Rate — integer, 20–300
+  // Heart Rate — integers only
   {
     filter: v => v.replace(/[^\d]/g, ""),
-    validate: v => {
-      if (!v) return null;
-      const n = parseInt(v);
-      if (n < 20 || n > 300) return "Expected 20–300 bpm";
-      return null;
-    },
     getStatus: v => {
       const n = parseInt(v);
       if (!v || isNaN(n)) return "normal";
@@ -291,15 +283,9 @@ const VITAL_VALIDATORS: VitalValidator[] = [
       return "normal";
     },
   },
-  // Temperature — decimal, 32–43 °C (covers hypothermia therapy to hyperpyrexia)
+  // Temperature — decimal °C
   {
     filter: v => v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"),
-    validate: v => {
-      if (!v) return null;
-      const n = parseFloat(v);
-      if (isNaN(n) || n < 32 || n > 43) return "Expected 32–43 °C";
-      return null;
-    },
     getStatus: v => {
       const n = parseFloat(v);
       if (!v || isNaN(n)) return "normal";
@@ -308,17 +294,9 @@ const VITAL_VALIDATORS: VitalValidator[] = [
       return "normal";
     },
   },
-  // Blood Pressure — format sys/dia, e.g. 120/80
+  // Blood Pressure — digits and "/" only, status from sys/dia pair
   {
     filter: v => v.replace(/[^\d/]/g, ""),
-    validate: v => {
-      if (!v) return null;
-      if (!/^\d{1,3}\/\d{1,3}$/.test(v)) return "Format: sys/dia  e.g. 120/80";
-      const [sys, dia] = v.split("/").map(Number);
-      if (sys < 60 || sys > 250) return "Systolic must be 60–250";
-      if (dia < 40 || dia > 150) return "Diastolic must be 40–150";
-      return null;
-    },
     getStatus: v => {
       if (!/^\d+\/\d+$/.test(v)) return "normal";
       const [sys, dia] = v.split("/").map(Number);
@@ -327,15 +305,9 @@ const VITAL_VALIDATORS: VitalValidator[] = [
       return "normal";
     },
   },
-  // SpO2 — integer, 70–100
+  // SpO2 — integers only
   {
     filter: v => v.replace(/[^\d]/g, ""),
-    validate: v => {
-      if (!v) return null;
-      const n = parseInt(v);
-      if (n < 70 || n > 100) return "Expected 70–100 %";
-      return null;
-    },
     getStatus: v => {
       const n = parseInt(v);
       if (!v || isNaN(n)) return "normal";
@@ -343,15 +315,9 @@ const VITAL_VALIDATORS: VitalValidator[] = [
       return "normal";
     },
   },
-  // Respiration — integer, 5–60
+  // Respiration — integers only
   {
     filter: v => v.replace(/[^\d]/g, ""),
-    validate: v => {
-      if (!v) return null;
-      const n = parseInt(v);
-      if (n < 5 || n > 60) return "Expected 5–60 /min";
-      return null;
-    },
     getStatus: v => {
       const n = parseInt(v);
       if (!v || isNaN(n)) return "normal";
@@ -360,15 +326,9 @@ const VITAL_VALIDATORS: VitalValidator[] = [
       return "normal";
     },
   },
-  // BMI — decimal, 10–60
+  // BMI — decimal
   {
     filter: v => v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"),
-    validate: v => {
-      if (!v) return null;
-      const n = parseFloat(v);
-      if (isNaN(n) || n < 10 || n > 60) return "Expected 10–60 kg/m²";
-      return null;
-    },
     getStatus: v => {
       const n = parseFloat(v);
       if (!v || isNaN(n)) return "normal";
@@ -377,15 +337,9 @@ const VITAL_VALIDATORS: VitalValidator[] = [
       return "normal";
     },
   },
-  // Blood Sugar — integer, 20–600
+  // Blood Sugar — integers only
   {
     filter: v => v.replace(/[^\d]/g, ""),
-    validate: v => {
-      if (!v) return null;
-      const n = parseInt(v);
-      if (n < 20 || n > 600) return "Expected 20–600 mg/dL";
-      return null;
-    },
     getStatus: v => {
       const n = parseInt(v);
       if (!v || isNaN(n)) return "normal";
@@ -405,12 +359,11 @@ const STATUS_STYLE: Record<VitalEntry["status"], string> = {
 // ─── Vitals Overview panel ────────────────────────────────────────────────────
 interface VitalsOverviewProps {
   vitals: VitalEntry[];
-  errors: (string | null)[];
   onUpdate: (index: number, value: string) => void;
 }
-const VitalsOverview: React.FC<VitalsOverviewProps> = ({ vitals, errors, onUpdate }) => {
-  const allNormal = vitals.every(v => v.status === "normal");
+const VitalsOverview: React.FC<VitalsOverviewProps> = ({ vitals, onUpdate }) => {
   const hasAnyValue = vitals.some(v => v.value.trim() !== "");
+  const allNormal   = vitals.every(v => v.status === "normal");
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 pt-4 pb-2">
@@ -425,47 +378,37 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ vitals, errors, onUpdat
       </div>
 
       {/* Vital rows */}
-      {vitals.map((v, i) => {
-        const err = errors[i];
-        return (
-          <div
-            key={v.label}
-            className={`flex items-center gap-3 py-3 ${i < vitals.length - 1 ? "border-b border-slate-100" : ""}`}
-          >
-            {/* Icon box */}
-            <div className="w-10 h-10 rounded-xl bg-cyan-100 flex items-center justify-center flex-shrink-0">
-              {v.icon}
-            </div>
-
-            {/* Label + editable value + error */}
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-slate-500 leading-tight">{v.label}</p>
-              <div className="flex items-baseline gap-1 mt-0.5">
-                <input
-                  type="text"
-                  value={v.value}
-                  placeholder={v.placeholder}
-                  onChange={e => onUpdate(i, e.target.value)}
-                  className={`w-20 text-lg font-bold leading-tight bg-transparent border-b-2 focus:outline-none transition-colors
-                    ${err
-                      ? "text-red-600 border-red-400 focus:border-red-500"
-                      : "text-slate-800 border-transparent hover:border-slate-200 focus:border-cyan-400"
-                    }`}
-                />
-                <span className="text-xs font-medium text-cyan-500">{v.unit}</span>
-              </div>
-              {err && (
-                <p className="text-[10px] text-red-500 mt-0.5 leading-tight">{err}</p>
-              )}
-            </div>
-
-            {/* Status badge */}
-            <span className={`text-xs font-medium border rounded-full px-2.5 py-0.5 flex-shrink-0 ${STATUS_STYLE[v.status]}`}>
-              {v.status}
-            </span>
+      {vitals.map((v, i) => (
+        <div
+          key={v.label}
+          className={`flex items-center gap-3 py-3 ${i < vitals.length - 1 ? "border-b border-slate-100" : ""}`}
+        >
+          {/* Icon box */}
+          <div className="w-10 h-10 rounded-xl bg-cyan-100 flex items-center justify-center flex-shrink-0">
+            {v.icon}
           </div>
-        );
-      })}
+
+          {/* Label + editable value */}
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium text-slate-500 leading-tight">{v.label}</p>
+            <div className="flex items-baseline gap-1 mt-0.5">
+              <input
+                type="text"
+                value={v.value}
+                placeholder={v.placeholder}
+                onChange={e => onUpdate(i, e.target.value)}
+                className="w-20 text-lg font-bold text-slate-800 leading-tight bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-cyan-400 focus:outline-none transition-colors"
+              />
+              <span className="text-xs font-medium text-cyan-500">{v.unit}</span>
+            </div>
+          </div>
+
+          {/* Status badge */}
+          <span className={`text-xs font-medium border rounded-full px-2.5 py-0.5 flex-shrink-0 ${STATUS_STYLE[v.status]}`}>
+            {v.status}
+          </span>
+        </div>
+      ))}
     </div>
   );
 };
@@ -1033,7 +976,6 @@ const NinetysDiagnosis: React.FC = () => {
   const [labTests, setLabTests] = useState("");
   const [patient, setPatient] = useState<PatientInfo | null>(null);
   const [vitals, setVitals] = useState<VitalEntry[]>(() => VITALS.map(v => ({ ...v })));
-  const [vitalErrors, setVitalErrors] = useState<(string | null)[]>(() => VITALS.map(() => null));
   const [medications, setMedications] = useState<MedicationItem[]>([]);
   const [selectedDiagnoses, setSelectedDiagnoses] = useState<DiagnosisEntry[]>([]);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -1058,10 +1000,8 @@ const NinetysDiagnosis: React.FC = () => {
   const handleVitalUpdate = (index: number, raw: string) => {
     const validator = VITAL_VALIDATORS[index];
     const value  = validator ? validator.filter(raw) : raw;
-    const error  = validator ? validator.validate(value) : null;
     const status = validator ? validator.getStatus(value) : "normal" as const;
     setVitals(prev => prev.map((v, i) => i === index ? { ...v, value, status } : v));
-    setVitalErrors(prev => prev.map((e, i) => i === index ? error : e));
   };
 
   // Track whether the form has been changed since mount (don't auto-save on initial load)
@@ -1227,7 +1167,6 @@ const NinetysDiagnosis: React.FC = () => {
     const missing: string[] = [];
     if (!chiefComplaint.trim())                         missing.push("Chief Complaint");
     if (!vitals.some(v => v.value.trim() !== ""))       missing.push("Vitals");
-    if (vitalErrors.some(e => e !== null))               missing.push("Vitals (fix validation errors)");
     if (medications.length === 0)                       missing.push("Medicines");
     if (missing.length > 0) {
       showToast("Please fill in the required fields:", missing);
@@ -1397,7 +1336,7 @@ const NinetysDiagnosis: React.FC = () => {
 
           {/* Left: Vitals Overview */}
           <div className="w-full xl:w-72 xl:flex-shrink-0 xl:overflow-y-auto">
-            <VitalsOverview vitals={vitals} errors={vitalErrors} onUpdate={handleVitalUpdate} />
+            <VitalsOverview vitals={vitals} onUpdate={handleVitalUpdate} />
           </div>
 
           {/* Center: Chief Complaint + AI Diagnostic + Clinical Notes stacked — widest column */}
