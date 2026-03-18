@@ -1,6 +1,8 @@
 // src/App.tsx
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
 import LoginPage from "./pages/auth/LoginPage";
 import SignUpPage from "./pages/auth/SignUpPage";
@@ -17,45 +19,55 @@ import ContinueDiagnosis from "./pages/visit/ContinueDiagnosis";
 import DiagnosisComplete from "./pages/visit/DiagnosisComplete";
 import RosterPage from "./pages/roster/RosterPage";
 import StartVisitPage from "./pages/visit/StartVisitPage";
+import PatientListPage from "./pages/patients/PatientListPage";
+import PatientPage from "./pages/patients/PatientPage";
+import VitalsTrendPage from "./pages/vitals/VitalsTrendPage";
+import { AddPatientProvider } from "./contexts/AddPatientContext";
 
 const App: React.FC = () => {
   return (
-    <BrowserRouter>
-      <Routes>
-        {/* Public routes */}
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignUpPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/auth/role" element={<RoleSelectionPage />} />
+    <AddPatientProvider>
+      <BrowserRouter>
+        <ToastContainer position="top-right" autoClose={3000} />
+        <Routes>
+          {/* Public routes */}
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/auth/role" element={<RoleSelectionPage />} />
 
-        {/* Private routes — RequireAuth enforces authentication and onboarding rules */}
-        <Route element={<RequireAuth />}>
-          <Route
-            path="/onboarding"
-            element={<Navigate to="/onboarding/clinic-details" replace />}
-          />
-          <Route path="/onboarding/clinic-details" element={<ClinicDetailsPage />} />
-          <Route path="/onboarding/documents" element={<DocumentUploadPage />} />
-          <Route
-            path="/onboarding/email-verification"
-            element={<EmailVerificationPage />}
-          />
-          <Route path="/dashboard" element={<DashboardPage />} />
-        </Route>
+          {/* Private routes — RequireAuth enforces authentication and onboarding rules */}
+          <Route element={<RequireAuth />}>
+            <Route
+              path="/onboarding"
+              element={<Navigate to="/onboarding/clinic-details" replace />}
+            />
+            <Route path="/onboarding/clinic-details" element={<ClinicDetailsPage />} />
+            <Route path="/onboarding/documents" element={<DocumentUploadPage />} />
+            <Route
+              path="/onboarding/email-verification"
+              element={<EmailVerificationPage />}
+            />
+            <Route path="/dashboard" element={<DashboardPage />} />
+          </Route>
 
-        {/* Standalone pages — no auth required */}
-        <Route path="/soap-diagnosis-pad" element={<SoapDiagnosisPad />} />
-        <Route path="/90sdiagnosis" element={<NinetysDiagnosis />} />
-        <Route path="/continue-diagnosis" element={<ContinueDiagnosis />} />
-        <Route path="/diagnosis-complete" element={<DiagnosisComplete />} />
-        <Route path="/roster" element={<RosterPage />} />
-        <Route path="/start-visit" element={<StartVisitPage />} />
+          {/* Standalone pages — no auth required */}
+          <Route path="/soap-diagnosis-pad" element={<SoapDiagnosisPad />} />
+          <Route path="/90sdiagnosis" element={<NinetysDiagnosis />} />
+          <Route path="/continue-diagnosis" element={<ContinueDiagnosis />} />
+          <Route path="/diagnosis-complete" element={<DiagnosisComplete />} />
+          <Route path="/roster" element={<RosterPage />} />
+          <Route path="/start-visit" element={<StartVisitPage />} />
+          <Route path="/patients" element={<PatientListPage />} />
+          <Route path="/patients/:id" element={<PatientPage />} />
+          <Route path="/vitals" element={<VitalsTrendPage />} />
 
-        {/* Default redirect */}
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
-    </BrowserRouter>
+          {/* Default redirect */}
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AddPatientProvider>
   );
 };
 
