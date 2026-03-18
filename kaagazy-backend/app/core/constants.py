@@ -11,7 +11,7 @@ from uuid import UUID
 # A predictable UUID is required so DB foreign-key constraints pass in tests.
 MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 MOCK_EMAIL = "mock@test.com"
-MOCK_ROLE = "Admin"
+MOCK_ROLE = "Doctor"
 
 # Environments where AUTH_ENABLED=False is permitted (enforced at startup too).
 AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}

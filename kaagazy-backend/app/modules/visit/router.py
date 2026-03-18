@@ -16,6 +16,9 @@ from app.modules.visit.schemas import (
     VisitSummaryResponse,
     VisitWithVitalsCreate,
     VisitWithVitalsResponse,
+    VitalsInlineCreate,
+    VitalsWithDateResponse,
+    VitalsWithWarningsResponse,
 )
 from app.modules.visit.service import visit_service
 
@@ -127,5 +130,40 @@ def get_visit_summary(
 ) -> BaseAPIResponse[VisitSummaryResponse]:
     result = visit_service.get_visit_summary(
         db=db, visit_id=visit_id, user_id=current_user.user_id
+    )
+    return BaseAPIResponse(success=True, data=result, timestamp=_now())
+
+
+@router.post(
+    "/visits/{visit_id}/vitals",
+    response_model=BaseAPIResponse[VitalsWithWarningsResponse],
+    summary="Record or update vitals for a visit; returns clinical warnings for out-of-range values",
+    status_code=status.HTTP_200_OK,
+)
+def record_vitals(
+    visit_id: UUID,
+    data: VitalsInlineCreate,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BaseAPIResponse[VitalsWithWarningsResponse]:
+    result = visit_service.record_vitals(
+        db=db, visit_id=visit_id, data=data, recorded_by=current_user.user_id
+    )
+    return BaseAPIResponse(success=True, data=result, timestamp=_now())
+
+
+@router.get(
+    "/patients/{patient_id}/vitals/trend",
+    response_model=BaseAPIResponse[list[VitalsWithDateResponse]],
+    summary="Last N vitals readings for a patient, oldest-first (for trend graph)",
+)
+def get_vitals_trend(
+    patient_id: UUID,
+    limit: int = Query(12, ge=1, le=100, description="Number of readings to return"),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BaseAPIResponse[list[VitalsWithDateResponse]]:
+    result = visit_service.get_vitals_trend(
+        db=db, patient_id=patient_id, limit=limit
     )
     return BaseAPIResponse(success=True, data=result, timestamp=_now())

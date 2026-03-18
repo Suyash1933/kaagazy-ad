@@ -250,3 +250,40 @@ class VisitSummaryResponse(BaseModel):
     status: VisitStatus
     soap_summary: str
     vitals_summary: Optional[str] = None
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# VITALS — clinical warnings & trend
+# ══════════════════════════════════════════════════════════════════════════════
+
+class ClinicalWarning(BaseModel):
+    field: str
+    value: float
+    message: str
+    severity: str  # "warning" | "critical"
+
+
+class VitalsWithWarningsResponse(BaseModel):
+    vitals: VitalsResponse
+    warnings: list[ClinicalWarning] = []
+
+
+class VitalsWithDateResponse(BaseModel):
+    vital_id: UUID
+    visit_id: UUID
+    visit_date: datetime
+    blood_pressure_systolic: Optional[int] = None
+    blood_pressure_diastolic: Optional[int] = None
+    heart_rate: Optional[int] = None
+    respiratory_rate: Optional[int] = None
+    temperature: Optional[Decimal] = None
+    temperature_unit: Optional[TemperatureUnit] = None
+    oxygen_saturation: Optional[int] = None
+    weight: Optional[Decimal] = None
+    weight_unit: Optional[WeightUnit] = None
+    height: Optional[Decimal] = None
+    height_unit: Optional[HeightUnit] = None
+    bmi: Optional[Decimal] = None
+    blood_sugar: Optional[Decimal] = None
+
+    model_config = ConfigDict(from_attributes=True)

@@ -88,3 +88,19 @@ def get_visits_by_patient(
     total = q.count()
     visits = q.order_by(Visit.visit_date.desc()).offset(skip).limit(limit).all()
     return visits, total
+
+
+def get_vitals_trend_by_patient(
+    db: Session,
+    patient_id: UUID,
+    limit: int = 12,
+) -> list[tuple[Vitals, object]]:
+    """Return (Vitals, visit_date) tuples for a patient, latest N readings DESC."""
+    return (
+        db.query(Vitals, Visit.visit_date)
+        .join(Visit, Vitals.visit_id == Visit.visit_id)
+        .filter(Visit.patient_id == patient_id)
+        .order_by(Visit.visit_date.desc())
+        .limit(limit)
+        .all()
+    )

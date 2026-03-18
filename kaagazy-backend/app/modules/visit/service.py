@@ -15,6 +15,7 @@ from app.core.logging_context import get_ip_address
 from app.modules.visit import repository
 from app.modules.visit.models import Visit, Vitals
 from app.modules.visit.schemas import (
+    ClinicalWarning,
     SoapPatchUpdate,
     VisitHistoryMeta,
     VisitHistoryResponse,
@@ -24,9 +25,13 @@ from app.modules.visit.schemas import (
     VisitType,
     VisitWithVitalsCreate,
     VisitWithVitalsResponse,
+    VitalsInlineCreate,
     VitalsResponse,
+    VitalsWithDateResponse,
+    VitalsWithWarningsResponse,
     WeightUnit,
     HeightUnit,
+    TemperatureUnit,
 )
 
 logger = logging.getLogger(__name__)
@@ -89,7 +94,7 @@ def _build_change_log(visit: Visit, updates: dict[str, Any]) -> dict[str, Any]:
 
 
 def _format_soap_summary(visit: Visit) -> str:
-    """Produce a structured plain-text SOAP note from stored fields."""
+    """Produce a structured plain-text SOAP note from visit fields (fallback)."""
     sections = []
     if visit.chief_complaint:
         sections.append(f"Chief Complaint:\n{visit.chief_complaint}")
@@ -107,6 +112,40 @@ def _format_soap_summary(visit: Visit) -> str:
         sections.append(f"Assessment:\n{visit.assessment}")
     if visit.plan:
         sections.append(f"Plan:\n{visit.plan}")
+    if not sections:
+        return "No SOAP notes recorded."
+    return "\n\n".join(sections)
+
+
+def _format_soap_summary_from_note(note: Any) -> str:
+    """Produce a structured SOAP summary from the dedicated soap_notes table fields."""
+    sections = []
+    if note.chief_complaint:
+        sections.append(f"Chief Complaint:\n{note.chief_complaint}")
+    if note.hpi:
+        sections.append(f"History of Present Illness:\n{note.hpi}")
+    if note.ros:
+        sections.append(f"Review of Systems:\n{note.ros}")
+    if note.physical_exam:
+        sections.append(f"Physical Examination:\n{note.physical_exam}")
+    if note.lab_results:
+        sections.append(f"Lab Results:\n{note.lab_results}")
+    if note.primary_dx:
+        sections.append(f"Primary Diagnosis:\n{note.primary_dx}")
+    if note.differential_dx:
+        sections.append(f"Differential Diagnosis:\n{note.differential_dx}")
+    if note.clinical_impression:
+        sections.append(f"Clinical Impression:\n{note.clinical_impression}")
+    if note.medications_text:
+        sections.append(f"Medications:\n{note.medications_text}")
+    if note.procedures:
+        sections.append(f"Procedures:\n{note.procedures}")
+    if note.follow_up:
+        sections.append(f"Follow-up:\n{note.follow_up}")
+    if note.patient_education:
+        sections.append(f"Patient Education:\n{note.patient_education}")
+    if note.referrals:
+        sections.append(f"Referrals:\n{note.referrals}")
     if not sections:
         return "No SOAP notes recorded."
     return "\n\n".join(sections)
@@ -135,6 +174,54 @@ def _format_vitals_summary(vitals: Optional[Vitals]) -> Optional[str]:
     if vitals.bmi:
         parts.append(f"BMI: {vitals.bmi}")
     return " | ".join(parts) if parts else None
+
+
+def _check_clinical_warnings(vitals: Vitals) -> list[ClinicalWarning]:
+    """Return out-of-range clinical warnings. Values flagged but NOT blocked."""
+    W: list[ClinicalWarning] = []
+
+    def warn(field: str, value: float, message: str, severity: str) -> None:
+        W.append(ClinicalWarning(field=field, value=value, message=message, severity=severity))
+
+    sys = vitals.blood_pressure_systolic
+    if sys is not None:
+        if sys >= 180:        warn("blood_pressure_systolic", sys, "Hypertensive crisis: systolic ≥ 180 mmHg", "critical")
+        elif sys >= 140:      warn("blood_pressure_systolic", sys, "Stage 2 hypertension: systolic 140–179 mmHg", "warning")
+        elif sys < 90:        warn("blood_pressure_systolic", sys, "Hypotension: systolic < 90 mmHg", "warning")
+
+    dia = vitals.blood_pressure_diastolic
+    if dia is not None:
+        if dia >= 120:        warn("blood_pressure_diastolic", dia, "Hypertensive crisis: diastolic ≥ 120 mmHg", "critical")
+        elif dia >= 90:       warn("blood_pressure_diastolic", dia, "Elevated diastolic ≥ 90 mmHg", "warning")
+        elif dia < 60:        warn("blood_pressure_diastolic", dia, "Hypotension: diastolic < 60 mmHg", "warning")
+
+    hr = vitals.heart_rate
+    if hr is not None:
+        if hr > 120:          warn("heart_rate", hr, "Tachycardia: HR > 120 bpm", "warning")
+        elif hr < 50:         warn("heart_rate", hr, "Bradycardia: HR < 50 bpm", "warning")
+
+    temp = vitals.temperature
+    if temp is not None:
+        t = float(temp)
+        # Normalize to Celsius for threshold comparison
+        t_c = (t - 32) * 5 / 9 if vitals.temperature_unit == TemperatureUnit.FAHRENHEIT else t
+        if t_c >= 39.5:       warn("temperature", t, "High fever: ≥ 39.5 °C", "critical")
+        elif t_c >= 38.0:     warn("temperature", t, "Fever: 38.0–39.4 °C", "warning")
+        elif t_c < 36.0:      warn("temperature", t, "Hypothermia: < 36.0 °C", "warning")
+
+    spo2 = vitals.oxygen_saturation
+    if spo2 is not None:
+        if spo2 < 90:         warn("oxygen_saturation", spo2, "Severe hypoxemia: SpO2 < 90%", "critical")
+        elif spo2 < 95:       warn("oxygen_saturation", spo2, "Mild-moderate hypoxemia: SpO2 90–94%", "warning")
+
+    gluc = vitals.blood_sugar
+    if gluc is not None:
+        g = float(gluc)
+        if g >= 400:          warn("blood_sugar", g, "Severe hyperglycemia: glucose ≥ 400 mg/dL", "critical")
+        elif g >= 250:        warn("blood_sugar", g, "Hyperglycemia: glucose 250–399 mg/dL", "warning")
+        elif g < 70:          warn("blood_sugar", g, "Hypoglycemia: glucose < 70 mg/dL", "warning")
+
+    return W
 
 
 class VisitService:
@@ -425,6 +512,73 @@ class VisitService:
             vitals=VitalsResponse.model_validate(visit.vitals) if visit.vitals else None,
         )
 
+    def record_vitals(
+        self,
+        db: Session,
+        visit_id: UUID,
+        data: VitalsInlineCreate,
+        recorded_by: UUID,
+    ) -> VitalsWithWarningsResponse:
+        visit = repository.get_visit_by_id(db, visit_id)
+        if visit is None:
+            raise HTTPException(status_code=404, detail="Visit not found")
+
+        vitals_fields = {k: v for k, v in data.model_dump().items() if v is not None}
+        vitals_fields["bmi"] = (
+            _calculate_bmi(data.weight, data.weight_unit, data.height, data.height_unit)
+            or data.bmi
+        )
+
+        vitals = repository.upsert_vitals(db, visit_id, vitals_fields, recorded_by)
+        db.commit()
+        db.refresh(vitals)
+
+        return VitalsWithWarningsResponse(
+            vitals=VitalsResponse.model_validate(vitals),
+            warnings=_check_clinical_warnings(vitals),
+        )
+
+    def get_vitals_trend(
+        self,
+        db: Session,
+        patient_id: UUID,
+        limit: int = 12,
+    ) -> list[VitalsWithDateResponse]:
+        from app.modules.patient.models import Patient
+
+        if (
+            db.query(Patient.patient_id)
+            .filter(Patient.patient_id == patient_id)
+            .first()
+            is None
+        ):
+            raise HTTPException(status_code=404, detail="Patient not found")
+
+        rows = repository.get_vitals_trend_by_patient(db, patient_id, limit)
+        result = [
+            VitalsWithDateResponse(
+                vital_id=vitals.vital_id,
+                visit_id=vitals.visit_id,
+                visit_date=visit_date,
+                blood_pressure_systolic=vitals.blood_pressure_systolic,
+                blood_pressure_diastolic=vitals.blood_pressure_diastolic,
+                heart_rate=vitals.heart_rate,
+                respiratory_rate=vitals.respiratory_rate,
+                temperature=vitals.temperature,
+                temperature_unit=vitals.temperature_unit,
+                oxygen_saturation=vitals.oxygen_saturation,
+                weight=vitals.weight,
+                weight_unit=vitals.weight_unit,
+                height=vitals.height,
+                height_unit=vitals.height_unit,
+                bmi=vitals.bmi,
+                blood_sugar=vitals.blood_sugar,
+            )
+            for vitals, visit_date in rows
+        ]
+        # Return in chronological order (oldest first) for chart rendering
+        return list(reversed(result))
+
     def get_visit_summary(
         self, db: Session, visit_id: UUID, user_id: UUID
     ) -> VisitSummaryResponse:
@@ -442,12 +596,21 @@ class VisitService:
             success=True,
         )
 
+        # Prefer the detailed soap_notes record; fall back to visit-level fields
+        from app.modules.soap_note import repository as soap_repo
+        soap_note = soap_repo.get_by_visit(db, visit_id)
+        soap_summary = (
+            _format_soap_summary_from_note(soap_note)
+            if soap_note is not None
+            else _format_soap_summary(visit)
+        )
+
         return VisitSummaryResponse(
             visit_id=visit.visit_id,
             patient_id=visit.patient_id,
             visit_date=visit.visit_date,
             status=visit.status,
-            soap_summary=_format_soap_summary(visit),
+            soap_summary=soap_summary,
             vitals_summary=_format_vitals_summary(visit.vitals),
         )
 
