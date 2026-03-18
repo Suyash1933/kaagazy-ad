@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentUser, get_current_user
+from app.api.dependencies import CurrentUser, get_current_user
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
 from app.modules.prescription.schemas import PrescriptionCreate, PrescriptionResponse, PrescriptionUpdate

@@ -4,8 +4,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, CurrentUser
+from app.api.dependencies import get_current_user, CurrentUser
 from app.core.compliance_audit import write_compliance_log
+from app.core.constants import PATIENT_DETAIL_ROUTE, PATIENTS_ROUTE
 from app.core.db import get_db
 from app.core.logging_context import get_ip_address
 from app.core.responses import BaseAPIResponse
