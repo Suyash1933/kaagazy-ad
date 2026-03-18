@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
 from app.modules.user.models import User
+from app.modules.user.repository import user_repo
 from app.modules.user.schemas import UserRole
 
 logger = logging.getLogger(__name__)
@@ -15,8 +16,11 @@ class UserService:
         self, db: Session, user_id: UUID, email: str, role: str = ""
     ) -> User:
         """Get existing user or create a minimal one for onboarding."""
-        user = db.query(User).filter(User.user_id == user_id).first()
+        user = user_repo.get_by_id(db, user_id)
         if user:
+            if not user.email and email:
+                user.email = email
+                user_repo.update(db, user)
             return user
 
         role_map = {
@@ -33,9 +37,7 @@ class UserService:
             last_name="",
             role=user_role,
         )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+        user_repo.save(db, user)
 
         logger.info("New user created via get_or_create_user: user_id=%s", user_id)
         write_audit_log(
@@ -52,8 +54,7 @@ class UserService:
         for field, value in profile_in.model_dump(exclude_unset=True).items():
             setattr(user, field, value)
 
-        db.commit()
-        db.refresh(user)
+        user_repo.update(db, user)
         return user
 
     def update_role(self, db: Session, user_id: UUID, role: UserRole) -> User | None:
@@ -65,7 +66,7 @@ class UserService:
         return user
 
     def get_user(self, db: Session, user_id: UUID) -> User | None:
-        return db.query(User).filter(User.user_id == user_id).first()
+        return user_repo.get_by_id(db, user_id)
 
 
 user_service = UserService()

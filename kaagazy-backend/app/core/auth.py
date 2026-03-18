@@ -1,15 +1,17 @@
 import base64
 import json
 import logging
+import threading
 import time
 import urllib.request
 from uuid import UUID
 
 import boto3
 from fastapi import HTTPException
-from jose import jwk, jwt, JWTError
+from jose import jwk, jwt
 
 from app.core.config import settings
+from app.core.exceptions import unauthorized
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,7 @@ def get_cognito_client():
 _jwks_cache: dict = {}
 _jwks_cache_timestamp: float = 0.0
 _JWKS_CACHE_TTL: float = 3600.0  # 1 hour
+_jwks_lock = threading.Lock()
 
 
 def _fetch_jwks() -> dict:
@@ -44,24 +47,33 @@ def _fetch_jwks() -> dict:
 
 
 def _get_jwks(force_refresh: bool = False) -> dict:
-    """Return cached JWKS, refreshing if stale or forced."""
+    """Return cached JWKS, refreshing if stale or forced.
+
+    Uses double-checked locking: the fast path (cache hit) requires no lock.
+    The lock is acquired only when a refresh is needed, preventing simultaneous
+    cold-start fetches (e.g. multiple Lambda instances initialising at once).
+    """
     global _jwks_cache, _jwks_cache_timestamp
 
     now = time.monotonic()
-    cache_is_fresh = _jwks_cache and (now - _jwks_cache_timestamp < _JWKS_CACHE_TTL)
+    if not force_refresh and _jwks_cache and (now - _jwks_cache_timestamp < _JWKS_CACHE_TTL):
+        return _jwks_cache  # fast path — no lock needed
 
-    if cache_is_fresh and not force_refresh:
-        return _jwks_cache
-
-    try:
-        _jwks_cache = _fetch_jwks()
-        _jwks_cache_timestamp = now
-    except Exception:
-        logger.warning("Failed to fetch JWKS from Cognito", exc_info=True)
-        if _jwks_cache:
-            logger.info("Falling back to stale JWKS cache")
+    with _jwks_lock:
+        # Re-check under lock: another thread may have already refreshed.
+        now = time.monotonic()
+        if not force_refresh and _jwks_cache and (now - _jwks_cache_timestamp < _JWKS_CACHE_TTL):
             return _jwks_cache
-        raise HTTPException(status_code=401, detail="Unable to fetch authentication keys")
+
+        try:
+            _jwks_cache = _fetch_jwks()
+            _jwks_cache_timestamp = time.monotonic()
+        except Exception:
+            logger.warning("Failed to fetch JWKS from Cognito", exc_info=True)
+            if _jwks_cache:
+                logger.info("Falling back to stale JWKS cache")
+                return _jwks_cache
+            raise unauthorized("Unable to fetch authentication keys")
 
     return _jwks_cache
 
@@ -79,7 +91,30 @@ def _find_key(kid: str) -> dict:
         if key["kid"] == kid:
             return key
 
-    raise HTTPException(status_code=401, detail="Token signing key not found")
+    raise unauthorized("Token signing key not found")
+
+
+def _fetch_email_from_cognito(username: str) -> str:
+    """
+    Best-effort: fetch email from Cognito's user record via admin_get_user.
+    Used when the token doesn't include an email claim (e.g. Google-federated users
+    without attribute mapping configured).
+    """
+    try:
+        resp = get_cognito_client().admin_get_user(
+            UserPoolId=settings.AWS_COGNITO_USER_POOL_ID,
+            Username=username,
+        )
+        for attr in resp.get("UserAttributes", []):
+            if attr["Name"] == "email":
+                return attr["Value"]
+    except Exception as exc:
+        logger.warning(
+            "Could not fetch email from Cognito for user %s (%s) — email will be empty.",
+            username,
+            type(exc).__name__,
+        )
+    return ""
 
 
 def _base64url_decode(s: str) -> bytes:
@@ -106,7 +141,7 @@ def verify_cognito_token(token: str) -> tuple[UUID, str, str]:
         raise
     except Exception as exc:
         logger.error("Unexpected error in verify_cognito_token: %s", exc, exc_info=True)
-        raise HTTPException(status_code=401, detail="Invalid token")
+        raise unauthorized("Invalid token")
 
 
 def _verify_cognito_token_inner(token: str) -> tuple[UUID, str, str]:
@@ -115,11 +150,11 @@ def _verify_cognito_token_inner(token: str) -> tuple[UUID, str, str]:
     try:
         unverified_header = jwt.get_unverified_header(token)
     except Exception:
-        raise HTTPException(status_code=401, detail="Invalid token header")
+        raise unauthorized("Invalid token header")
 
     kid = unverified_header.get("kid")
     if not kid:
-        raise HTTPException(status_code=401, detail="Token missing key ID")
+        raise unauthorized("Token missing key ID")
 
     # ── Step 2: Find the matching public key ───────────────────────────────
     key_dict = _find_key(kid)
@@ -132,23 +167,23 @@ def _verify_cognito_token_inner(token: str) -> tuple[UUID, str, str]:
         public_key = jwk.construct(key_dict)
 
         if not public_key.verify(message.encode("utf-8"), decoded_sig):
-            raise HTTPException(status_code=401, detail="Token signature invalid")
+            raise unauthorized("Token signature invalid")
     except HTTPException:
         raise
     except Exception as exc:
         logger.warning("RSA signature verification failed: %s", exc)
-        raise HTTPException(status_code=401, detail="Token signature invalid")
+        raise unauthorized("Token signature invalid")
 
     # ── Step 4: Read claims (no decode — signature already verified above) ──
     try:
         payload = jwt.get_unverified_claims(token)
     except Exception:
-        raise HTTPException(status_code=401, detail="Could not read token claims")
+        raise unauthorized("Could not read token claims")
 
     # ── Step 5: Validate standard claims ──────────────────────────────────
     # Expiry
     if time.time() > payload.get("exp", 0):
-        raise HTTPException(status_code=401, detail="Token has expired")
+        raise unauthorized("Token has expired")
 
     # Issuer
     expected_issuer = settings.cognito_issuer_url
@@ -158,18 +193,18 @@ def _verify_cognito_token_inner(token: str) -> tuple[UUID, str, str]:
             payload.get("iss"),
             expected_issuer,
         )
-        raise HTTPException(status_code=401, detail="Invalid token issuer")
+        raise unauthorized("Invalid token issuer")
 
     # Token type
     token_use = payload.get("token_use")
     if token_use not in ("access", "id"):
-        raise HTTPException(status_code=401, detail="Invalid token type")
+        raise unauthorized("Invalid token type")
 
     # ── Step 6: Validate audience / client ────────────────────────────────
     expected_client_id = settings.AWS_COGNITO_CLIENT_ID
     if token_use == "access":
         if payload.get("client_id") != expected_client_id:
-            raise HTTPException(status_code=401, detail="Token not issued for this application")
+            raise unauthorized("Token not issued for this application")
     else:  # id token — aud may be a string or a list
         aud = payload.get("aud")
         aud_ok = (
@@ -177,20 +212,25 @@ def _verify_cognito_token_inner(token: str) -> tuple[UUID, str, str]:
             or (isinstance(aud, list) and expected_client_id in aud)
         )
         if not aud_ok:
-            raise HTTPException(status_code=401, detail="Token not issued for this application")
+            raise unauthorized("Token not issued for this application")
 
     # ── Step 7: Extract user identity ─────────────────────────────────────
     sub = payload.get("sub")
     if not sub:
-        raise HTTPException(status_code=401, detail="Token missing subject")
+        raise unauthorized("Token missing subject")
 
     try:
         user_id = UUID(sub)
     except ValueError:
-        raise HTTPException(status_code=401, detail="Invalid subject in token")
+        raise unauthorized("Invalid subject in token")
 
-    # email — present in ID tokens; access tokens use username
-    email = payload.get("email", "") or payload.get("username", "")
+    # email — present in ID tokens; access tokens omit it.
+    # For federated users (e.g. Google) without attribute mapping, the claim may
+    # be absent even in ID tokens. Fall back to admin_get_user in that case.
+    email = payload.get("email", "")
+    if not email:
+        username = payload.get("cognito:username", "") or sub
+        email = _fetch_email_from_cognito(username)
 
     # custom:role — only in ID tokens
     role = payload.get("custom:role", "")

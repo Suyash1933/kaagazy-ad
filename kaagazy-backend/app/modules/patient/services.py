@@ -1,8 +1,11 @@
+from __future__ import annotations
+
 import logging
 from typing import Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy import case
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
 
@@ -538,13 +541,21 @@ class EmergencyContactService:
 # 5. Allergy (1:many)
 # ══════════════════════════════════════════════════════════════════════════════
 
+_SEVERITY_ORDER = case(
+    (Allergy.severity == "Life-Threatening", 0),
+    (Allergy.severity == "Severe", 1),
+    (Allergy.severity == "Moderate", 2),
+    (Allergy.severity == "Mild", 3),
+    else_=99,
+)
+
 
 class AllergyService:
     def create(
-        self, db: Session, patient_id: UUID, data: AllergyCreate
+        self, db: Session, patient_id: UUID, data: AllergyCreate, created_by: UUID | None = None
     ) -> Allergy:
         _get_patient_or_404(db, patient_id)
-        record = Allergy(**data.model_dump(), patient_id=patient_id)
+        record = Allergy(**data.model_dump(), patient_id=patient_id, created_by=created_by)
         db.add(record)
         db.commit()
         db.refresh(record)
@@ -555,6 +566,7 @@ class AllergyService:
         return (
             db.query(Allergy)
             .filter(Allergy.patient_id == patient_id)
+            .order_by(_SEVERITY_ORDER)
             .all()
         )
 
@@ -589,6 +601,20 @@ class AllergyService:
         record = self.get(db, patient_id, allergy_id)
         db.delete(record)
         db.commit()
+
+    def check_drug_allergy(
+        self, db: Session, patient_id: UUID, drug_name: str
+    ) -> list[Allergy]:
+        _get_patient_or_404(db, patient_id)
+        return (
+            db.query(Allergy)
+            .filter(
+                Allergy.patient_id == patient_id,
+                Allergy.allergen.ilike(f"%{drug_name}%"),
+            )
+            .order_by(_SEVERITY_ORDER)
+            .all()
+        )
 
 
 # ══════════════════════════════════════════════════════════════════════════════

@@ -6,12 +6,13 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentUser, get_current_user
+from app.api.dependencies import CurrentUser, get_current_user
 from app.core.audit import write_audit_log
 from app.core.auth import get_cognito_client
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
+from app.core.constants import DOC_FIELDS
 from app.core.storage import storage_service
 from app.modules.clinic.schemas import (
     ClinicCreate,
@@ -28,7 +29,6 @@ from app.modules.user.schemas import (
     OnboardingStatus,
     OnboardingStatusResponse,
     SetRoleRequest,
-    UserRole,
 )
 from app.modules.user.services import user_service
 
@@ -46,14 +46,6 @@ def set_role(
     Set custom:role on the Cognito user via the admin API and persist it in
     the users table. Only allowed during onboarding (before clinic creation).
     """
-    # ── 0. RBAC guards ──────────────────────────────────────────────────────
-    # Admin role cannot be self-assigned; it must be granted by an existing admin.
-    if body.role == UserRole.ADMIN:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin role cannot be self-assigned. Contact an existing administrator.",
-        )
-
     # Role is frozen once a clinic has been created.
     user = user_service.get_or_create_user(
         db, current_user.user_id, current_user.email, current_user.role
@@ -120,6 +112,7 @@ def set_role(
         )
 
     return BaseAPIResponse(success=True, data=data)
+
 
 
 @router.get("/auth/me", response_model=BaseAPIResponse[Any])
@@ -359,7 +352,7 @@ def upload_documents(
         )
 
     if settings.S3_ENABLED:
-        missing = [f for f in storage_service.DOC_FIELDS if f not in confirm.uploaded_keys]
+        missing = [f for f in DOC_FIELDS if f not in confirm.uploaded_keys]
         if missing:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -380,7 +373,7 @@ def upload_documents(
         doc_urls = ClinicDocumentUrls(**{
             f"{field}_url": storage_service.build_permanent_url(key)
             for field, key in confirm.uploaded_keys.items()
-            if field in storage_service.DOC_FIELDS
+            if field in DOC_FIELDS
         })
     else:
         doc_urls = ClinicDocumentUrls(**storage_service.build_dummy_urls(user.clinic_id))

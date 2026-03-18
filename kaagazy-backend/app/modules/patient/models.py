@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import JSON, UUID as PG_UUID
 from sqlalchemy.orm import relationship
 
 from app.core.db import Base
-from app.modules.patient.schemas import AllergySeverity, Gender
+from app.modules.patient.schemas import AllergyReactionType, AllergySeverity, Gender
 
 
 # ── 1. Patient (core) ──────────────────────────────────────────────────────────
@@ -207,9 +207,14 @@ class Allergy(Base):
     )
 
     allergen = Column(String(100), nullable=False)
+    reaction_type = Column(
+        SQLEnum(AllergyReactionType, name="allergy_reaction_type_enum", native_enum=False),
+        nullable=True,
+    )
     reaction = Column(String(255), nullable=True)
     severity = Column(
-        SQLEnum(AllergySeverity, name="allergy_severity_enum"), nullable=False
+        SQLEnum(AllergySeverity, name="allergy_severity_enum", native_enum=False),
+        nullable=False,
     )
     verified_date = Column(Date, nullable=True)
     notes = Column(Text, nullable=True)

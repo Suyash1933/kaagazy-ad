@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
 from app.core.db import Base, get_db
-from app.api.deps import get_current_user, CurrentUser
+from app.api.dependencies import get_current_user, CurrentUser
 from app.main import app
 from app.modules.clinic.models import Clinic
 from app.modules.user.models import User
@@ -176,4 +176,5 @@ def _create_patient(client, data=None):
         "contact_number": "+919999999999",
     }
     resp = client.post("/api/v1/patients", json=payload)
+    assert resp.status_code == 201, resp.json()
     return resp.json()["data"]["patient_id"]

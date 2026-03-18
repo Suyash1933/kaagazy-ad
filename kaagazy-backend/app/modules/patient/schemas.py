@@ -26,6 +26,14 @@ class AllergySeverity(str, Enum):
     MILD = "Mild"
     MODERATE = "Moderate"
     SEVERE = "Severe"
+    LIFE_THREATENING = "Life-Threatening"
+
+
+class AllergyReactionType(str, Enum):
+    DRUG = "Drug"
+    FOOD = "Food"
+    ENVIRONMENTAL = "Environmental"
+    CONTACT = "Contact"
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -236,6 +244,7 @@ class EmergencyContactResponse(BaseModel):
 class AllergyCreate(BaseModel):
     allergen: str = Field(..., max_length=100)
     severity: AllergySeverity
+    reaction_type: Optional[AllergyReactionType] = None
     reaction: Optional[str] = Field(None, max_length=255)
     verified_date: Optional[date] = None
     notes: Optional[str] = None
@@ -244,6 +253,7 @@ class AllergyCreate(BaseModel):
 class AllergyUpdate(BaseModel):
     allergen: Optional[str] = Field(None, max_length=100)
     severity: Optional[AllergySeverity] = None
+    reaction_type: Optional[AllergyReactionType] = None
     reaction: Optional[str] = Field(None, max_length=255)
     verified_date: Optional[date] = None
     notes: Optional[str] = None
@@ -254,13 +264,28 @@ class AllergyResponse(BaseModel):
     patient_id: UUID
     allergen: str
     severity: AllergySeverity
+    reaction_type: Optional[AllergyReactionType] = None
     reaction: Optional[str] = None
     verified_date: Optional[date] = None
     notes: Optional[str] = None
     created_at: datetime
     created_by: Optional[UUID] = None
 
+    @computed_field
+    @property
+    def is_life_threatening(self) -> bool:
+        return self.severity == AllergySeverity.LIFE_THREATENING
+
     model_config = ConfigDict(from_attributes=True)
+
+
+class DrugAllergyCheckRequest(BaseModel):
+    drug_name: str = Field(..., min_length=1, max_length=100)
+
+
+class DrugAllergyCheckResponse(BaseModel):
+    has_conflict: bool
+    conflicts: list[AllergyResponse]
 
 
 # ══════════════════════════════════════════════════════════════════════════════

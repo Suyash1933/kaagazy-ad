@@ -8,12 +8,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.api.v1.endpoints import onboarding, patients
+from app.api.v1.endpoints import allergies, onboarding, patients
 from app.modules.visit.router import router as visits_router
 from app.modules.prescription.router import router as prescriptions_router
 from app.modules.soap_note.router import router as soap_note_router
 from app.modules.soap_note import models as soap_note_models  # noqa: F401
 from app.core.config import settings
+from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS
 from app.core.db import Base, engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import setup_logging
@@ -161,6 +162,19 @@ def _apply_migrations() -> None:
         """)
         )
 
+        # ── Step 3b: allergies table ────────────────────────────────────────
+        conn.execute(
+            text(
+                "ALTER TABLE allergies ALTER COLUMN severity TYPE VARCHAR USING severity::VARCHAR"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE allergies ADD COLUMN IF NOT EXISTS reaction_type VARCHAR(50)"
+            )
+        )
+
+        # ── Step 4: Drop now-unused PostgreSQL enum types ───────────────────
         # Drop old PG enum types (reset DEFAULTs first to remove dependencies).
         conn.execute(
             text(
@@ -169,6 +183,7 @@ def _apply_migrations() -> None:
         )
         conn.execute(text("DROP TYPE IF EXISTS user_role"))
         conn.execute(text("DROP TYPE IF EXISTS onboarding_status_enum"))
+        conn.execute(text("DROP TYPE IF EXISTS allergy_severity_enum"))
 
         # Upgrade FK rules: visits→patients RESTRICT, vitals→visits CASCADE.
         conn.execute(
@@ -331,11 +346,12 @@ def _apply_concurrent_indexes() -> None:
 _AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
 
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if (
         not settings.AUTH_ENABLED
-        and settings.ENVIRONMENT not in _AUTH_DISABLED_ALLOWED_ENVS
+        and settings.ENVIRONMENT not in AUTH_DISABLED_ALLOWED_ENVS
     ):
         raise RuntimeError(
             f"AUTH_ENABLED must be True in '{settings.ENVIRONMENT}' environment — refusing to start."
@@ -379,6 +395,7 @@ app.add_middleware(
 )
 
 app.include_router(patients.router, prefix="/api/v1", tags=["patients"])
+app.include_router(allergies.router, prefix="/api/v1", tags=["allergies"])
 app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
 app.include_router(visits_router, prefix="/api/v1", tags=["visits"])
 app.include_router(prescriptions_router, prefix="/api/v1", tags=["prescriptions"])

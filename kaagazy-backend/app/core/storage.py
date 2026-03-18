@@ -3,11 +3,14 @@ from uuid import UUID, uuid4
 import boto3
 
 from app.core.config import settings
+from app.core.constants import CLINIC_PATH_PREFIX, DOC_FIELDS, DUMMY_PATH_PREFIX, S3_PUT_OPERATION
+
+# Internal S3 filename segments — only StorageService needs to know these names.
+_DOC_NAMES = ["aadhar", "medical_registration", "medical_degree", "experience"]
 
 
 class StorageService:
-    DOC_FIELDS = ["doc_aadhar", "doc_medical_registration", "doc_medical_degree", "doc_experience"]
-    DOC_NAMES  = ["aadhar",     "medical_registration",     "medical_degree",     "experience"]
+    DOC_FIELDS = DOC_FIELDS  # expose for callers that still reference storage_service.DOC_FIELDS
     PRESIGNED_EXPIRY = 900  # 15 min
 
     def _s3(self):
@@ -19,11 +22,11 @@ class StorageService:
 
     def generate_presigned_urls(self, clinic_id: UUID) -> dict:
         result = {}
-        for field, name in zip(self.DOC_FIELDS, self.DOC_NAMES):
-            s3_key = f"clinics/{clinic_id}/{name}_{uuid4().hex}"
+        for field, name in zip(self.DOC_FIELDS, _DOC_NAMES):
+            s3_key = f"{CLINIC_PATH_PREFIX}/{clinic_id}/{name}_{uuid4().hex}"
             url = (
                 self._s3().generate_presigned_url(
-                    "put_object",
+                    S3_PUT_OPERATION,
                     Params={"Bucket": settings.S3_BUCKET_NAME, "Key": s3_key},
                     ExpiresIn=self.PRESIGNED_EXPIRY,
                 )
@@ -36,8 +39,8 @@ class StorageService:
         return f"https://{settings.S3_BUCKET_NAME}.s3.{settings.S3_REGION}.amazonaws.com/{s3_key}"
 
     def build_dummy_urls(self, clinic_id: UUID) -> dict:
-        base = f"https://{settings.S3_BUCKET_NAME}.s3.{settings.S3_REGION}.amazonaws.com/dummy/{clinic_id}"
-        return {f"{f}_url": f"{base}/{n}.pdf" for f, n in zip(self.DOC_FIELDS, self.DOC_NAMES)}
+        base = f"https://{settings.S3_BUCKET_NAME}.s3.{settings.S3_REGION}.amazonaws.com/{DUMMY_PATH_PREFIX}/{clinic_id}"
+        return {f"{f}_url": f"{base}/{n}.pdf" for f, n in zip(self.DOC_FIELDS, _DOC_NAMES)}
 
 
 storage_service = StorageService()

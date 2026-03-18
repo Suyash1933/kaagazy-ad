@@ -1,3 +1,4 @@
+"""Envelope types for all API responses."""
 from datetime import datetime, timezone
 from typing import Any, Generic, Optional, TypeVar
 
@@ -18,6 +19,7 @@ class ErrorResponse(BaseModel):
 
 
 class BaseAPIResponse(BaseModel, Generic[T]):
+    """Standard API envelope. All endpoints return this wrapper."""
     success: bool
     data: Optional[T] = None
     error: Optional[ErrorResponse] = None
