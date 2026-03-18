@@ -57,7 +57,7 @@ def get_patient(
         ip_address=get_ip_address(),
         success=True,
     )
-    return BaseAPIResponse(success=True, data=patient, timestamp=_now())
+    return BaseAPIResponse(success=True, data=patient, timestamp=utcnow())
 
 
 @router.get(
@@ -83,7 +83,7 @@ def list_patients(
         changes={"skip": skip, "limit": limit, "returned": len(patients)},
         success=True,
     )
-    return BaseAPIResponse(success=True, data=patients, timestamp=_now())
+    return BaseAPIResponse(success=True, data=patients, timestamp=utcnow())
 
 
 @router.patch(

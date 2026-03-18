@@ -21,7 +21,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import CurrentUser, get_current_user
+from app.api.dependencies import CurrentUser, get_current_user
 from app.core.compliance_audit import ComplianceAuditLog
 from app.core.db import get_db
 from app.main import app
