@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
+import AllergiesPanel from "../../components/AllergiesPanel";
+import { DEV_DOCTOR_ID, DEV_PATIENT_ID, IS_DEV } from "../../constants";
 import { DiagnosisAPI, DiagnosisApiError, PatientInfo } from "../../services/diagnosis.service";
 
 // ─── AIScribeModal ────────────────────────────────────────────────────────────
@@ -167,11 +169,6 @@ const IcStethoscope = () => (
   <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
     <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6 6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3" />
     <path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4" /><circle cx="20" cy="10" r="2" />
-  </svg>
-);
-const IcClock = () => (
-  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-    <circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />
   </svg>
 );
 const IcSparkle = () => (
@@ -391,16 +388,42 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ vitals, onUpdate }) => 
           {/* Label + editable value */}
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-slate-500 leading-tight">{v.label}</p>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <input
-                type="text"
-                value={v.value}
-                placeholder={v.placeholder}
-                onChange={e => onUpdate(i, e.target.value)}
-                className="w-20 text-lg font-bold text-slate-800 leading-tight bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-cyan-400 focus:outline-none transition-colors"
-              />
-              <span className="text-xs font-medium text-cyan-500">{v.unit}</span>
-            </div>
+            {v.label === "Blood Pressure" ? (() => {
+              const parts = v.value.split("/");
+              const sys = parts[0] ?? "";
+              const dia = parts.length > 1 ? parts[1] : "";
+              return (
+                <div className="flex items-baseline gap-0.5 mt-0.5">
+                  <input
+                    type="text"
+                    value={sys}
+                    placeholder="120"
+                    onChange={e => onUpdate(i, e.target.value.replace(/[^\d]/g, "") + "/" + dia)}
+                    className="w-10 text-lg font-bold text-slate-800 leading-tight bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-cyan-400 focus:outline-none transition-colors text-center"
+                  />
+                  <span className="text-base font-bold text-slate-400 select-none">/</span>
+                  <input
+                    type="text"
+                    value={dia}
+                    placeholder="80"
+                    onChange={e => onUpdate(i, sys + "/" + e.target.value.replace(/[^\d]/g, ""))}
+                    className="w-10 text-lg font-bold text-slate-800 leading-tight bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-cyan-400 focus:outline-none transition-colors text-center"
+                  />
+                  <span className="text-xs font-medium text-cyan-500 ml-1">{v.unit}</span>
+                </div>
+              );
+            })() : (
+              <div className="flex items-baseline gap-1 mt-0.5">
+                <input
+                  type="text"
+                  value={v.value}
+                  placeholder={v.placeholder}
+                  onChange={e => onUpdate(i, e.target.value)}
+                  className="w-20 text-lg font-bold text-slate-800 leading-tight bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-cyan-400 focus:outline-none transition-colors"
+                />
+                <span className="text-xs font-medium text-cyan-500">{v.unit}</span>
+              </div>
+            )}
           </div>
 
           {/* Status badge */}
@@ -721,9 +744,11 @@ interface AddMedicineModalProps {
 }
 
 const EMPTY_MED = { name: "", dosage: "", frequency: "", route: "", duration: "", quantity: "", instructions: "" };
+const DOSAGE_UNITS = ["mg", "mcg", "g", "ml", "IU", "%"];
 
 const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) => {
   const [form, setForm] = React.useState({ ...EMPTY_MED });
+  const [dosageUnit, setDosageUnit] = React.useState("mg");
   const [errors, setErrors] = React.useState<{ name?: string; dosage?: string; frequency?: string }>({});
 
   const set = (field: keyof typeof EMPTY_MED) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -735,7 +760,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
     if (!form.dosage.trim())    errs.dosage    = "Required";
     if (!form.frequency.trim()) errs.frequency = "Required";
     if (Object.keys(errs).length) { setErrors(errs); return; }
-    onAdd(form);
+    onAdd({ ...form, dosage: form.dosage.trim() + dosageUnit });
     onClose();
   };
 
@@ -775,7 +800,21 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
               <label className={labelCls}>Dosage <span className="text-red-500">*</span></label>
-              <input value={form.dosage} onChange={set("dosage")} placeholder="e.g. 500mg" className={inputCls} />
+              <div className="flex gap-1.5">
+                <input
+                  value={form.dosage}
+                  onChange={e => setForm(prev => ({ ...prev, dosage: e.target.value.replace(/[^\d.]/g, "") }))}
+                  placeholder="e.g. 500"
+                  className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-400 transition-colors placeholder:text-slate-400"
+                />
+                <select
+                  value={dosageUnit}
+                  onChange={e => setDosageUnit(e.target.value)}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-sm text-slate-800 outline-none focus:border-blue-400 transition-colors"
+                >
+                  {DOSAGE_UNITS.map(u => <option key={u}>{u}</option>)}
+                </select>
+              </div>
               {errors.dosage && <p className={errCls}>{errors.dosage}</p>}
             </div>
             <div className="flex flex-col gap-1">
@@ -966,8 +1005,9 @@ function buildVitalsPayload(vitals: VitalEntry[]): import("../../services/diagno
 const NinetysDiagnosis: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const patientId = searchParams.get("patient_id") ?? "";
-  const doctorId  = searchParams.get("doctor_id")  ?? "";
+  // Fall back to seed IDs in development so the page is navigable without params.
+  const patientId = searchParams.get("patient_id") || (IS_DEV ? DEV_PATIENT_ID : "");
+  const doctorId  = searchParams.get("doctor_id")  || (IS_DEV ? DEV_DOCTOR_ID  : "");
 
   const [chiefComplaint, setChiefComplaint] = useState("");
   const [notes, setNotes] = useState("");
@@ -1072,7 +1112,9 @@ const NinetysDiagnosis: React.FC = () => {
         }
       }
       // Always track the latest prescription id (even if Discontinued with 0 meds)
-      savedPrescriptionIdRef.current = prescriptions[0].prescription_id;
+      if (prescriptions.length > 0) {
+        savedPrescriptionIdRef.current = prescriptions[0].prescription_id;
+      }
       prescriptionSavedMedsCountRef.current = allMeds.length;
       if (allMeds.length > 0) {
         setMedications(allMeds);
@@ -1148,7 +1190,7 @@ const NinetysDiagnosis: React.FC = () => {
       setTimeout(() => setSaveStatus("idle"), 3000);
     }
   }, [patientId, doctorId, chiefComplaint, notes, advice, followUpDate, labTests,
-      vitals, medications, buildVisitPayload]);
+      vitals, medications, buildVisitPayload, setSearchParams]);
 
   // ── Debounced auto-save (1.5 s after last change) ───────────────────────────
   useEffect(() => {
@@ -1334,9 +1376,10 @@ const NinetysDiagnosis: React.FC = () => {
         {/* ── Body ── */}
         <div className="flex flex-col xl:flex-row gap-3 flex-1 min-h-0 p-3 overflow-y-auto xl:overflow-hidden">
 
-          {/* Left: Vitals Overview */}
-          <div className="w-full xl:w-72 xl:flex-shrink-0 xl:overflow-y-auto">
+          {/* Left: Vitals Overview + Allergies */}
+          <div className="w-full xl:w-72 xl:flex-shrink-0 xl:overflow-y-auto flex flex-col gap-3">
             <VitalsOverview vitals={vitals} onUpdate={handleVitalUpdate} />
+            <AllergiesPanel patientId={patientId} />
           </div>
 
           {/* Center: Chief Complaint + AI Diagnostic + Clinical Notes stacked — widest column */}

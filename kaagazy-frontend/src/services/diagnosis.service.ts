@@ -1,7 +1,5 @@
 import { fetchAuthSession } from "aws-amplify/auth";
-
-const API_BASE_URL =
-  process.env.REACT_APP_API_BASE_URL || "http://localhost:8000/api/v1";
+import { API_BASE_URL } from "../constants";
 
 export class DiagnosisApiError extends Error {
   public statusCode: number;
@@ -194,6 +192,12 @@ export const DiagnosisAPI = {
       { method: "PUT", body: JSON.stringify(payload) }
     );
   },
+
+  getVitalsTrend(patientId: string, limit = 90): Promise<VitalsTrendPoint[]> {
+    return apiRequest<VitalsTrendPoint[]>(
+      `/patients/${patientId}/vitals/trend?limit=${limit}`
+    );
+  },
 };
 
 export interface PatientInfo {
@@ -203,4 +207,23 @@ export interface PatientInfo {
   date_of_birth: string;   // "YYYY-MM-DD"
   gender: string;
   contact_number?: string;
+}
+
+export interface VitalsTrendPoint {
+  vital_id: string;
+  visit_id: string;
+  visit_date: string;
+  blood_pressure_systolic?: number;
+  blood_pressure_diastolic?: number;
+  heart_rate?: number;
+  respiratory_rate?: number;
+  temperature?: number;
+  temperature_unit?: string;
+  oxygen_saturation?: number;
+  weight?: number;
+  weight_unit?: string;
+  height?: number;
+  height_unit?: string;
+  bmi?: number;
+  blood_sugar?: number;
 }

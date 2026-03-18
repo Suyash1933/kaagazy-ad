@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
+import { DEV_DOCTOR_ID, DEV_PATIENT_ID, IS_DEV } from "../../constants";
 import { DiagnosisAPI, PatientInfo, PrescriptionResponse, VisitResponse } from "../../services/diagnosis.service";
 import { SoapAPI, UserInfo, SoapNoteResponse } from "../../services/soap.service";
 
@@ -9,13 +10,6 @@ import { SoapAPI, UserInfo, SoapNoteResponse } from "../../services/soap.service
 const IcArrowLeft = () => (
   <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
     <path d="M19 12H5" /><path d="m12 19-7-7 7-7" />
-  </svg>
-);
-const IcPrinter = () => (
-  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-    <path d="M6 9V2h12v7" />
-    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-    <rect x="6" y="14" width="12" height="8" />
   </svg>
 );
 const IcDownload = () => (
@@ -88,9 +82,10 @@ const BLUE_GRADIENT = "bg-gradient-to-br from-blue-500 to-sky-400";
 const ContinueDiagnosis: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  // visit_id has no dev fallback — page loads with empty data if missing in dev.
   const visitId   = searchParams.get("visit_id")   ?? "";
-  const patientId = searchParams.get("patient_id") ?? "";
-  const doctorId  = searchParams.get("doctor_id")  ?? "";
+  const patientId = searchParams.get("patient_id") || (IS_DEV ? DEV_PATIENT_ID : "");
+  const doctorId  = searchParams.get("doctor_id")  || (IS_DEV ? DEV_DOCTOR_ID  : "");
 
   const [patient, setPatient] = useState<PatientInfo | null>(null);
   const [doctor, setDoctor] = useState<UserInfo | null>(null);
@@ -143,8 +138,6 @@ const ContinueDiagnosis: React.FC = () => {
     }
   };
 
-  const handlePrint = () => window.print();
-
   const handleDownloadPdf = () => {
     const patientName = patient ? `${patient.first_name} ${patient.last_name}` : "—";
     const age = patient?.date_of_birth ? calcAge(patient.date_of_birth) : "—";
@@ -159,7 +152,7 @@ const ContinueDiagnosis: React.FC = () => {
           <p style="margin:0;font-size:12px;color:#64748b;">Frequency: ${m.frequency}${m.duration ? ` • Duration: ${m.duration}` : ""}${m.route ? ` • Route: ${m.route}` : ""}</p>
           ${m.instructions ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;">Instructions: ${m.instructions}</p>` : ""}
         </div>
-      </div>`) .join("") ?? "<p style='color:#94a3b8;font-size:13px;'>No medications prescribed</p>";
+      </div>`).join("") ?? "<p style='color:#94a3b8;font-size:13px;'>No medications prescribed</p>";
 
     const html = `<html><head><title>Prescription</title></head><body style="font-family:Arial,sans-serif;padding:32px;color:#111;max-width:700px;margin:0 auto;">
       <div style="text-align:center;margin-bottom:24px;">

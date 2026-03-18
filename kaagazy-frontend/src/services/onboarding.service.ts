@@ -1,7 +1,5 @@
 import { fetchAuthSession } from "aws-amplify/auth";
-
-const API_BASE_URL =
-  process.env.REACT_APP_API_BASE_URL || "http://localhost:8000/api/v1";
+import { API_BASE_URL } from "../constants";
 
 export class OnboardingApiError extends Error {
   public statusCode: number;

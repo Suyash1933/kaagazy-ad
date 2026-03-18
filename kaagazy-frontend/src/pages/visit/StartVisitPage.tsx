@@ -2,10 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
-
-// ── Seeded dev IDs (matches scripts/seed_dev.py) ──────────────────────────────
-const PATIENT_ID = "44444444-4444-4444-4444-444444444444";
-const DOCTOR_ID  = "11111111-1111-1111-1111-111111111111";
+import { DEV_PATIENT_ID as PATIENT_ID, DEV_DOCTOR_ID as DOCTOR_ID } from "../../constants";
 
 const PATIENT = {
   name:   "Rajesh Kumar",

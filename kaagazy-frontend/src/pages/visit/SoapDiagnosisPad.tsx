@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
-import { DiagnosisAPI, PatientInfo, VisitWithVitalsResponse } from "../../services/diagnosis.service";
-import { SoapAPI, SoapApiError, SoapNotePayload, SoapNoteResponse, UserInfo } from "../../services/soap.service";
+import { DEV_DOCTOR_ID, DEV_PATIENT_ID, IS_DEV } from "../../constants";
+import { DiagnosisAPI, PatientInfo } from "../../services/diagnosis.service";
+import { SoapAPI, SoapApiError, UserInfo } from "../../services/soap.service";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface SoapNote {
@@ -136,9 +137,10 @@ const VitalCard: React.FC<{ vital: VitalSign }> = ({ vital }) => {
 const SoapDiagnosisPad: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  // visit_id has no dev fallback — SOAP note cannot be saved without a real visit.
   const visitId   = searchParams.get("visit_id")   ?? "";
-  const patientId = searchParams.get("patient_id") ?? "";
-  const doctorId  = searchParams.get("doctor_id")  ?? "";
+  const patientId = searchParams.get("patient_id") || (IS_DEV ? DEV_PATIENT_ID : "");
+  const doctorId  = searchParams.get("doctor_id")  || (IS_DEV ? DEV_DOCTOR_ID  : "");
 
   const [soap, setSoap] = useState<SoapNote>(INITIAL_SOAP);
   const [vitals, setVitals] = useState<VitalSign[]>([]);
