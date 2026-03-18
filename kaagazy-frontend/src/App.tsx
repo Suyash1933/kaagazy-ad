@@ -11,6 +11,7 @@ import ClinicDetailsPage from "./pages/onboarding/ClinicDetailsPage";
 import DocumentUploadPage from "./pages/onboarding/DocumentUploadPage";
 import EmailVerificationPage from "./pages/onboarding/EmailVerificationPage";
 import RequireAuth from "./components/RequireAuth";
+import VitalsTrendPage from "./pages/vitals/VitalsTrendPage";
 
 const App: React.FC = () => {
   return (
@@ -36,6 +37,9 @@ const App: React.FC = () => {
           />
           <Route path="/dashboard" element={<DashboardPage />} />
         </Route>
+
+        {/* Standalone pages */}
+        <Route path="/vitals-trend" element={<VitalsTrendPage />} />
 
         {/* Default redirect */}
         <Route path="/" element={<Navigate to="/login" replace />} />
