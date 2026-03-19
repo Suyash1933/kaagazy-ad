@@ -5,7 +5,7 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import case
+from sqlalchemy import case, func, literal, or_
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
 
@@ -610,7 +610,15 @@ class AllergyService:
             db.query(Allergy)
             .filter(
                 Allergy.patient_id == patient_id,
-                Allergy.allergen.ilike(f"%{drug_name}%"),
+                Allergy.reaction_type == "Drug",
+                or_(
+                    # allergen name contains the drug name (e.g. "Amoxicillin-Clavulanate" ∋ "Amoxicillin")
+                    Allergy.allergen.ilike(f"%{drug_name}%"),
+                    # drug name contains the allergen name (e.g. "Penicillin G" ∋ "Penicillin")
+                    literal(drug_name.lower()).like(
+                        func.concat("%", func.lower(Allergy.allergen), "%")
+                    ),
+                ),
             )
             .order_by(_SEVERITY_ORDER)
             .all()

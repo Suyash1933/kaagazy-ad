@@ -267,6 +267,7 @@ def _apply_migrations() -> None:
         conn.execute(text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS advice TEXT"))
         conn.execute(text("ALTER TABLE vitals DROP COLUMN IF EXISTS notes"))
         conn.execute(text("ALTER TABLE vitals ADD COLUMN IF NOT EXISTS blood_sugar NUMERIC(6,1)"))
+        conn.execute(text("ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS observation TEXT"))
         # If lab_tests was previously created as TEXT, convert it to TEXT[].
         conn.execute(text("""
             DO $$

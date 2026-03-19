@@ -17,6 +17,10 @@ from app.modules.visit.models import Visit, Vitals
 from app.modules.visit.schemas import (
     ClinicalWarning,
     SoapPatchUpdate,
+    SyncAction,
+    SyncBatchRequest,
+    SyncBatchResponse,
+    SyncOperationResult,
     VisitHistoryMeta,
     VisitHistoryResponse,
     VisitResponse,
@@ -612,6 +616,102 @@ class VisitService:
             status=visit.status,
             soap_summary=soap_summary,
             vitals_summary=_format_vitals_summary(visit.vitals),
+        )
+
+
+    def sync_batch(
+        self,
+        db: Session,
+        request: SyncBatchRequest,
+        user_id: UUID,
+        user_role: str,
+        user_email: str,
+    ) -> SyncBatchResponse:
+        """Process a batch of offline operations atomically.
+
+        Each operation is applied independently so one conflict does not block
+        the rest.  Results are returned in the same order as the input.
+        """
+        results: list[SyncOperationResult] = []
+
+        for op in request.operations:
+            try:
+                if op.action == SyncAction.create:
+                    payload = VisitWithVitalsCreate(**op.payload)
+                    resp = self.create_visit(db, payload, user_id)
+                    results.append(SyncOperationResult(
+                        client_id=op.client_id,
+                        success=True,
+                        visit_id=str(resp.visit.visit_id),
+                        sync_version=resp.visit.sync_version,
+                    ))
+
+                elif op.action == SyncAction.patch:
+                    if not op.visit_id:
+                        raise HTTPException(status_code=400, detail="visit_id required for patch")
+                    payload = SoapPatchUpdate(**op.payload)
+                    resp = self.patch_soap(db, UUID(op.visit_id), payload, user_id)
+                    results.append(SyncOperationResult(
+                        client_id=op.client_id,
+                        success=True,
+                        visit_id=op.visit_id,
+                        sync_version=resp.sync_version,
+                    ))
+
+                elif op.action == SyncAction.finalize:
+                    if not op.visit_id:
+                        raise HTTPException(status_code=400, detail="visit_id required for finalize")
+                    resp = self.finalize_visit(
+                        db, UUID(op.visit_id), user_id, user_role, user_email
+                    )
+                    results.append(SyncOperationResult(
+                        client_id=op.client_id,
+                        success=True,
+                        visit_id=op.visit_id,
+                        sync_version=resp.sync_version,
+                    ))
+
+            except HTTPException as exc:
+                results.append(SyncOperationResult(
+                    client_id=op.client_id,
+                    success=False,
+                    visit_id=op.visit_id,
+                    conflict=exc.status_code == 409,
+                    error=str(exc.detail),
+                ))
+            except Exception as exc:
+                logger.error("sync_batch unexpected error: %s", exc, exc_info=True)
+                results.append(SyncOperationResult(
+                    client_id=op.client_id,
+                    success=False,
+                    visit_id=op.visit_id,
+                    conflict=False,
+                    error="Internal error",
+                ))
+
+        synced    = sum(1 for r in results if r.success)
+        conflicts = sum(1 for r in results if not r.success and r.conflict)
+        failed    = sum(1 for r in results if not r.success and not r.conflict)
+
+        write_audit_log(
+            db,
+            user_id=user_id,
+            action="SYNC",
+            resource_type="visit",
+            resource_id=request.device_id,
+            detail=(
+                f"Offline sync batch from device={request.device_id}: "
+                f"{len(request.operations)} ops — "
+                f"{synced} synced, {conflicts} conflicts, {failed} failed"
+            ),
+        )
+
+        return SyncBatchResponse(
+            results=results,
+            server_timestamp=datetime.now(timezone.utc),
+            synced=synced,
+            conflicts=conflicts,
+            failed=failed,
         )
 
 

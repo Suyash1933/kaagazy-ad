@@ -268,6 +268,48 @@ class VitalsWithWarningsResponse(BaseModel):
     warnings: list[ClinicalWarning] = []
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# OFFLINE SYNC BATCH
+# ══════════════════════════════════════════════════════════════════════════════
+
+class SyncAction(str, Enum):
+    create   = "create"
+    patch    = "patch"
+    finalize = "finalize"
+
+
+class SyncOperation(BaseModel):
+    """A single queued mutation from the client."""
+    client_id:        str                   # idempotency key (UUID on client)
+    action:           SyncAction
+    visit_id:         Optional[str] = None  # required for patch / finalize
+    payload:          dict                  # matches each endpoint's request body
+    device_id:        Optional[str] = None
+    client_timestamp: Optional[datetime] = None
+
+
+class SyncOperationResult(BaseModel):
+    client_id:    str
+    success:      bool
+    visit_id:     Optional[str] = None  # server-assigned for create
+    sync_version: Optional[int] = None
+    conflict:     bool = False
+    error:        Optional[str] = None
+
+
+class SyncBatchRequest(BaseModel):
+    operations: list[SyncOperation]
+    device_id:  str
+
+
+class SyncBatchResponse(BaseModel):
+    results:          list[SyncOperationResult]
+    server_timestamp: datetime
+    synced:           int
+    conflicts:        int
+    failed:           int
+
+
 class VitalsWithDateResponse(BaseModel):
     vital_id: UUID
     visit_id: UUID

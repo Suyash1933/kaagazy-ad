@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import CurrentUser, get_current_user
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
-from app.modules.prescription.schemas import PrescriptionCreate, PrescriptionResponse, PrescriptionUpdate
+from app.modules.prescription.schemas import PrescriptionCreate, PrescriptionObservationUpdate, PrescriptionResponse, PrescriptionUpdate
 from app.modules.prescription.service import prescription_service
 
 router = APIRouter()
@@ -50,6 +50,28 @@ def update_prescription(
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[PrescriptionResponse]:
     result = prescription_service.update_prescription(
+        db=db,
+        visit_id=visit_id,
+        prescription_id=prescription_id,
+        data=data,
+        updated_by=current_user.user_id,
+    )
+    return BaseAPIResponse(success=True, data=result, timestamp=_now())
+
+
+@router.patch(
+    "/visits/{visit_id}/prescriptions/{prescription_id}/observation",
+    response_model=BaseAPIResponse[PrescriptionResponse],
+    summary="Update observation text on a prescription",
+)
+def patch_observation(
+    visit_id: UUID,
+    prescription_id: UUID,
+    data: PrescriptionObservationUpdate,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BaseAPIResponse[PrescriptionResponse]:
+    result = prescription_service.patch_observation(
         db=db,
         visit_id=visit_id,
         prescription_id=prescription_id,

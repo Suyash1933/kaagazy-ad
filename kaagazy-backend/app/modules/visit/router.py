@@ -11,6 +11,8 @@ from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
 from app.modules.visit.schemas import (
     SoapPatchUpdate,
+    SyncBatchRequest,
+    SyncBatchResponse,
     VisitHistoryResponse,
     VisitResponse,
     VisitSummaryResponse,
@@ -148,6 +150,27 @@ def record_vitals(
 ) -> BaseAPIResponse[VitalsWithWarningsResponse]:
     result = visit_service.record_vitals(
         db=db, visit_id=visit_id, data=data, recorded_by=current_user.user_id
+    )
+    return BaseAPIResponse(success=True, data=result, timestamp=_now())
+
+
+@router.post(
+    "/visits/sync",
+    response_model=BaseAPIResponse[SyncBatchResponse],
+    summary="Flush an offline queue of visit mutations (create / patch / finalize)",
+    status_code=status.HTTP_200_OK,
+)
+def sync_visits(
+    body: SyncBatchRequest,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BaseAPIResponse[SyncBatchResponse]:
+    result = visit_service.sync_batch(
+        db=db,
+        request=body,
+        user_id=current_user.user_id,
+        user_role=current_user.role,
+        user_email=current_user.email,
     )
     return BaseAPIResponse(success=True, data=result, timestamp=_now())
 

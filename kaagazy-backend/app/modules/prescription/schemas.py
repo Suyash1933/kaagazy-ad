@@ -57,8 +57,14 @@ class PrescriptionUpdate(BaseModel):
     """PUT body — replaces the medication list in-place.
     Empty medications list transitions the prescription to Discontinued."""
     notes: Optional[str] = None
+    observation: Optional[str] = None
     valid_until: Optional[date] = None
     medications: list[MedicationCreate] = []
+
+
+class PrescriptionObservationUpdate(BaseModel):
+    """PATCH body — update observation text only."""
+    observation: str
 
 
 class PrescriptionResponse(BaseModel):
@@ -72,6 +78,7 @@ class PrescriptionResponse(BaseModel):
     warnings_flagged: bool
     warning_details: Optional[str] = None
     notes: Optional[str] = None
+    observation: Optional[str] = None
     created_at: datetime
     medications: list[MedicationResponse] = []
 

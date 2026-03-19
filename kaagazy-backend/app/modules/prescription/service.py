@@ -10,6 +10,7 @@ from app.modules.prescription import repository
 from app.modules.prescription.models import Medication, Prescription
 from app.modules.prescription.schemas import (
     PrescriptionCreate,
+    PrescriptionObservationUpdate,
     PrescriptionResponse,
     PrescriptionUpdate,
 )
@@ -111,6 +112,8 @@ class PrescriptionService:
 
         if data.notes is not None:
             prescription.notes = data.notes
+        if data.observation is not None:
+            prescription.observation = data.observation
         if data.valid_until is not None:
             prescription.valid_until = data.valid_until
 
@@ -127,6 +130,33 @@ class PrescriptionService:
                 f"Prescription updated for visit={visit_id}; "
                 f"{len(data.medications)} medication(s); status={prescription.status}"
             ),
+        )
+
+        return PrescriptionResponse.model_validate(prescription)
+
+    def patch_observation(
+        self,
+        db: Session,
+        visit_id: UUID,
+        prescription_id: UUID,
+        data: PrescriptionObservationUpdate,
+        updated_by: UUID,
+    ) -> PrescriptionResponse:
+        prescription = repository.get_prescription_by_id(db, prescription_id)
+        if prescription is None or prescription.visit_id != visit_id:
+            raise HTTPException(status_code=404, detail="Prescription not found")
+
+        prescription.observation = data.observation
+        db.commit()
+        db.refresh(prescription)
+
+        write_audit_log(
+            db,
+            user_id=updated_by,
+            action="UPDATE",
+            resource_type="prescription",
+            resource_id=str(prescription_id),
+            detail=f"Observation updated for prescription={prescription_id}",
         )
 
         return PrescriptionResponse.model_validate(prescription)

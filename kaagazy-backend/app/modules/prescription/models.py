@@ -84,6 +84,7 @@ class Prescription(Base):
     warnings_flagged = Column(Boolean, default=False, nullable=False)
     warning_details = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
+    observation = Column(Text, nullable=True)
     created_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
