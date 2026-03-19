@@ -4,7 +4,7 @@ import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
 import { DEV_DOCTOR_ID, DEV_PATIENT_ID, IS_DEV } from "../../constants";
 import { DiagnosisAPI, PatientInfo, PrescriptionResponse, VisitResponse } from "../../services/diagnosis.service";
-import { SoapAPI, UserInfo, SoapNoteResponse } from "../../services/soap.service";
+import { SoapAPI, UserInfo } from "../../services/soap.service";
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 const IcArrowLeft = () => (
@@ -91,7 +91,9 @@ const ContinueDiagnosis: React.FC = () => {
   const [doctor, setDoctor] = useState<UserInfo | null>(null);
   const [visit, setVisit] = useState<VisitResponse | null>(null);
   const [prescriptions, setPrescriptions] = useState<PrescriptionResponse[]>([]);
-  const [soapNote, setSoapNote] = useState<SoapNoteResponse | null>(null);
+  const [observation, setObservation] = useState("");
+  const [obsStatus, setObsStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const obsIsDirtyRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
@@ -103,6 +105,25 @@ const ContinueDiagnosis: React.FC = () => {
     toastTimer.current = setTimeout(() => setToast(null), 3500);
   };
 
+  // Auto-save observation (debounce 1.5s)
+  useEffect(() => {
+    if (!obsIsDirtyRef.current) return;
+    const rxId = prescriptions[0]?.prescription_id;
+    if (!visitId || !rxId) return;
+    const timer = setTimeout(async () => {
+      setObsStatus("saving");
+      try {
+        await DiagnosisAPI.patchObservation(visitId, rxId, observation);
+        setObsStatus("saved");
+        setTimeout(() => setObsStatus("idle"), 2000);
+      } catch {
+        setObsStatus("idle");
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [observation]);
+
   useEffect(() => {
     if (!visitId || !patientId || !doctorId) { setLoading(false); return; }
     Promise.all([
@@ -110,13 +131,13 @@ const ContinueDiagnosis: React.FC = () => {
       SoapAPI.getUser(doctorId),
       DiagnosisAPI.getVisit(visitId),
       DiagnosisAPI.getPrescriptions(visitId),
-      SoapAPI.getNote(visitId).catch(() => null),
-    ]).then(([p, d, v, rx, note]) => {
+    ]).then(([p, d, v, rx]) => {
       setPatient(p);
       setDoctor(d);
       setVisit(v.visit);
       setPrescriptions(rx);
-      setSoapNote(note);
+      // Restore observation from latest prescription
+      if (rx[0]?.observation) setObservation(rx[0].observation);
     }).catch(() => {}).finally(() => setLoading(false));
   }, [visitId, patientId, doctorId]);
 
@@ -154,7 +175,7 @@ const ContinueDiagnosis: React.FC = () => {
         </div>
       </div>`).join("") ?? "<p style='color:#94a3b8;font-size:13px;'>No medications prescribed</p>";
 
-    const html = `<html><head><title>Prescription</title></head><body style="font-family:Arial,sans-serif;padding:32px;color:#111;max-width:700px;margin:0 auto;">
+    const html = `<html><head><title>Prescription — ${patientName}</title></head><body style="font-family:Arial,sans-serif;padding:32px;color:#111;max-width:700px;margin:0 auto;">
       <div style="text-align:center;margin-bottom:24px;">
         <div style="width:64px;height:64px;border-radius:16px;background:linear-gradient(135deg,#3b82f6,#38bdf8);margin:0 auto 12px;display:flex;align-items:center;justify-content:center;"></div>
         <h2 style="margin:0;font-size:22px;">SwasthiQ Dev Clinic</h2>
@@ -172,20 +193,21 @@ const ContinueDiagnosis: React.FC = () => {
         </div>
       </div>
       <hr style="border:1px solid #e2e8f0;margin-bottom:20px;"/>
-      ${soapNote?.primary_dx ? `<div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Diagnosis</h3><div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:10px 14px;font-size:13px;">${soapNote.primary_dx}</div></div>` : ""}
+      ${visit?.chief_complaint ? `<div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Chief Complaint</h3><div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:10px 14px;font-size:13px;">${visit.chief_complaint}</div></div>` : ""}
       <div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Prescription (R)</h3>${medsHtml}</div>
       ${labTests.length > 0 ? `<div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Investigations</h3><div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;font-size:13px;">${labTests.join(", ")}</div></div>` : ""}
       ${visit?.advice ? `<div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Advice & Instructions</h3><div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:10px 14px;font-size:13px;">${visit.advice}</div></div>` : ""}
+      ${observation ? `<div style="margin-bottom:20px;"><h3 style="font-size:14px;font-weight:700;margin:0 0 8px;">Observation</h3><div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;font-size:13px;">${observation}</div></div>` : ""}
       <hr style="border:1px solid #e2e8f0;margin-top:24px;margin-bottom:12px;"/>
       <p style="text-align:center;font-size:11px;color:#94a3b8;">This is a computer-generated prescription • Visit ID: ${visitId}</p>
     </body></html>`;
 
-    const win = window.open("", "_blank", "width=800,height=900");
+    const win = window.open("", "_blank", "width=820,height=950");
     if (!win) return;
     win.document.write(html);
     win.document.close();
     win.focus();
-    setTimeout(() => win.print(), 500);
+    setTimeout(() => win.print(), 600);
   };
 
   const patientName = patient ? `${patient.first_name} ${patient.last_name}` : loading ? "Loading…" : "—";
@@ -196,7 +218,7 @@ const ContinueDiagnosis: React.FC = () => {
     : new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 
   return (
-    <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
+    <div className="min-h-screen bg-[#f5f5f7]">
       <Sidebar />
 
       {/* Toast */}
@@ -207,14 +229,16 @@ const ContinueDiagnosis: React.FC = () => {
         </div>
       )}
 
-      <PageContainer className="min-h-0 flex flex-col overflow-hidden">
+      {/* Content offset: desktop shifts right by sidebar width; mobile adds top space for hamburger */}
+      <div className="lg:pl-[84px] min-h-screen flex flex-col p-2 sm:p-3">
+      <PageContainer className="min-h-0 flex flex-col overflow-hidden flex-1">
 
         {/* Page header */}
-        <div className="px-6 py-5 border-b border-slate-100 flex-shrink-0">
+        <div className="px-6 pt-14 pb-5 lg:pt-5 border-b border-slate-100 flex-shrink-0">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-2">
               <button
-                onClick={() => navigate(`/soap-diagnosis-pad?visit_id=${visitId}&patient_id=${patientId}&doctor_id=${doctorId}`)}
+                onClick={() => navigate(`/90sdiagnosis?visit_id=${visitId}&patient_id=${patientId}&doctor_id=${doctorId}`)}
                 className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 transition-colors w-fit"
               >
                 <IcArrowLeft />
@@ -279,24 +303,8 @@ const ContinueDiagnosis: React.FC = () => {
 
               <hr className="border-slate-200 mb-6" />
 
-              {/* Diagnosis */}
-              {soapNote?.primary_dx && (
-                <div className="mb-6">
-                  <div className="flex items-center gap-2 mb-3">
-                    <IcDocSection />
-                    <h3 className="text-base font-bold text-slate-800">Diagnosis</h3>
-                  </div>
-                  <div className="bg-sky-50 border border-sky-100 rounded-2xl px-4 py-3 text-sm text-slate-700">
-                    {soapNote.primary_dx}
-                    {soapNote.differential_dx && (
-                      <p className="mt-1 text-slate-500 text-xs">Differential: {soapNote.differential_dx}</p>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Chief Complaint fallback */}
-              {!soapNote?.primary_dx && visit?.chief_complaint && (
+              {/* Chief Complaint */}
+              {visit?.chief_complaint && (
                 <div className="mb-6">
                   <div className="flex items-center gap-2 mb-3">
                     <IcDocSection />
@@ -355,6 +363,22 @@ const ContinueDiagnosis: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              {/* Observation */}
+              <div className="mb-6">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-base font-bold text-slate-800">Observation</h3>
+                  {obsStatus === "saving" && <span className="text-xs text-slate-400">Saving…</span>}
+                  {obsStatus === "saved"  && <span className="text-xs text-emerald-500">Saved</span>}
+                </div>
+                <textarea
+                  value={observation}
+                  onChange={e => { obsIsDirtyRef.current = true; setObservation(e.target.value); }}
+                  placeholder="Enter clinical observations, physical exam findings, or any additional notes…"
+                  rows={4}
+                  className="w-full border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-700 placeholder-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-sky-300 focus:border-sky-300 transition-all"
+                />
+              </div>
 
               {/* Follow-up */}
               {visit?.follow_up_date && (
@@ -460,6 +484,7 @@ const ContinueDiagnosis: React.FC = () => {
         </div>
 
       </PageContainer>
+      </div>
     </div>
   );
 };

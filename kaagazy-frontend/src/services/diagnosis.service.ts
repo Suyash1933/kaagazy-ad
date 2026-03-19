@@ -97,6 +97,10 @@ export interface VisitWithVitalsResponse {
     respiratory_rate?: number;
     bmi?: number;
     blood_sugar?: number;
+    height?: number;
+    height_unit?: string;
+    weight?: number;
+    weight_unit?: string;
   } | null;
 }
 
@@ -133,6 +137,7 @@ export interface PrescriptionResponse {
   prescribed_at: string;
   status: string;
   notes?: string;
+  observation?: string;
   medications: MedicationResponse[];
 }
 
@@ -190,6 +195,17 @@ export const DiagnosisAPI = {
     return apiRequest<PrescriptionResponse>(
       `/visits/${visitId}/prescriptions/${prescriptionId}`,
       { method: "PUT", body: JSON.stringify(payload) }
+    );
+  },
+
+  patchObservation(
+    visitId: string,
+    prescriptionId: string,
+    observation: string
+  ): Promise<PrescriptionResponse> {
+    return apiRequest<PrescriptionResponse>(
+      `/visits/${visitId}/prescriptions/${prescriptionId}/observation`,
+      { method: "PATCH", body: JSON.stringify({ observation }) }
     );
   },
 

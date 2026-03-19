@@ -5,6 +5,8 @@ import PageContainer from "../../components/PageContainer";
 import AllergiesPanel from "../../components/AllergiesPanel";
 import { DEV_DOCTOR_ID, DEV_PATIENT_ID, IS_DEV } from "../../constants";
 import { DiagnosisAPI, DiagnosisApiError, PatientInfo } from "../../services/diagnosis.service";
+import { enqueue, setupAutoFlush } from "../../services/offline-sync.service";
+import { useOfflineSync } from "../../hooks/useOfflineSync";
 
 // ─── AIScribeModal ────────────────────────────────────────────────────────────
 type ScribeStep = "idle" | "selected" | "transcribing" | "done";
@@ -249,6 +251,7 @@ interface VitalEntry {
   icon: React.ReactNode;
   status: "normal" | "high" | "low";
   placeholder?: string;
+  readonly?: boolean;
 }
 
 const VITALS: VitalEntry[] = [
@@ -257,7 +260,9 @@ const VITALS: VitalEntry[] = [
   { label: "Blood Pressure",value: "", unit: "mmHg",  icon: <VIcPulse />,       status: "normal", placeholder: "120/80" },
   { label: "SpO2",          value: "", unit: "%",     icon: <VIcDroplet />,     status: "normal", placeholder: "98"     },
   { label: "Respiration",   value: "", unit: "/min",  icon: <VIcWind />,        status: "normal", placeholder: "16"     },
-  { label: "BMI",           value: "", unit: "kg/m²", icon: <VIcScale />,       status: "normal", placeholder: "22.5"   },
+  { label: "Height",        value: "", unit: "cm",    icon: <VIcScale />,       status: "normal", placeholder: "170"    },
+  { label: "Weight",        value: "", unit: "kg",    icon: <VIcScale />,       status: "normal", placeholder: "70"     },
+  { label: "BMI",           value: "", unit: "kg/m²", icon: <VIcScale />,       status: "normal", placeholder: "—",     readonly: true },
   { label: "Blood Sugar",   value: "", unit: "mg/dL", icon: <VIcBloodDrop />,   status: "normal", placeholder: "90"     },
 ];
 
@@ -323,9 +328,19 @@ const VITAL_VALIDATORS: VitalValidator[] = [
       return "normal";
     },
   },
-  // BMI — decimal
+  // Height — decimal cm
   {
     filter: v => v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"),
+    getStatus: () => "normal" as const,
+  },
+  // Weight — decimal kg
+  {
+    filter: v => v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"),
+    getStatus: () => "normal" as const,
+  },
+  // BMI — readonly, auto-calculated (no user input)
+  {
+    filter: v => v,
     getStatus: v => {
       const n = parseFloat(v);
       if (!v || isNaN(n)) return "normal";
@@ -388,7 +403,14 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ vitals, onUpdate }) => 
           {/* Label + editable value */}
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-slate-500 leading-tight">{v.label}</p>
-            {v.label === "Blood Pressure" ? (() => {
+            {v.readonly ? (
+              <div className="flex items-baseline gap-1 mt-0.5">
+                <span className="text-lg font-bold text-slate-400 leading-tight min-w-[2rem]">
+                  {v.value || "—"}
+                </span>
+                <span className="text-xs font-medium text-cyan-500">{v.unit}</span>
+              </div>
+            ) : v.label === "Blood Pressure" ? (() => {
               const parts = v.value.split("/");
               const sys = parts[0] ?? "";
               const dia = parts.length > 1 ? parts[1] : "";
@@ -999,6 +1021,10 @@ function buildVitalsPayload(vitals: VitalEntry[]): import("../../services/diagno
     oxygen_saturation: num(get("SpO2")),
     blood_sugar:     num(get("Blood Sugar")),
     bmi:             num(get("BMI")),
+    height:          num(get("Height")),
+    height_unit:     "cm",
+    weight:          num(get("Weight")),
+    weight_unit:     "kg",
   };
 }
 
@@ -1018,7 +1044,7 @@ const NinetysDiagnosis: React.FC = () => {
   const [vitals, setVitals] = useState<VitalEntry[]>(() => VITALS.map(v => ({ ...v })));
   const [medications, setMedications] = useState<MedicationItem[]>([]);
   const [selectedDiagnoses, setSelectedDiagnoses] = useState<DiagnosisEntry[]>([]);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "queued" | "error">("idle");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [visitId, setVisitId] = useState<string | null>(() => searchParams.get("visit_id"));
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1026,6 +1052,17 @@ const NinetysDiagnosis: React.FC = () => {
   const [showAddMedicine, setShowAddMedicine] = useState(false);
   const [toast, setToast] = useState<{ message: string; fields: string[] } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ── Offline sync ─────────────────────────────────────────────────────────────
+  const { isOnline, pending: syncPending, syncState, refreshPending } = useOfflineSync();
+
+  // Auto-flush queued operations when app loads / browser comes back online
+  useEffect(() => {
+    const cleanup = setupAutoFlush(result => {
+      if (result.synced > 0) refreshPending();
+    });
+    return cleanup;
+  }, [refreshPending]);
 
   const showToast = useCallback((message: string, fields: string[]) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -1041,7 +1078,24 @@ const NinetysDiagnosis: React.FC = () => {
     const validator = VITAL_VALIDATORS[index];
     const value  = validator ? validator.filter(raw) : raw;
     const status = validator ? validator.getStatus(value) : "normal" as const;
-    setVitals(prev => prev.map((v, i) => i === index ? { ...v, value, status } : v));
+    setVitals(prev => {
+      const next = prev.map((v, i) => i === index ? { ...v, value, status } : v);
+      // Auto-calculate BMI when height or weight changes
+      const heightIdx = next.findIndex(v => v.label === "Height");
+      const weightIdx = next.findIndex(v => v.label === "Weight");
+      const bmiIdx    = next.findIndex(v => v.label === "BMI");
+      if (bmiIdx !== -1 && (index === heightIdx || index === weightIdx)) {
+        const h = parseFloat(next[heightIdx]?.value ?? "");
+        const w = parseFloat(next[weightIdx]?.value ?? "");
+        const bmiVal = (!isNaN(h) && h > 0 && !isNaN(w) && w > 0)
+          ? String((w / ((h / 100) ** 2)).toFixed(1))
+          : "";
+        const bmiValidator = VITAL_VALIDATORS[bmiIdx];
+        const bmiStatus = bmiVal ? bmiValidator.getStatus(bmiVal) : "normal" as const;
+        next[bmiIdx] = { ...next[bmiIdx], value: bmiVal, status: bmiStatus };
+      }
+      return next;
+    });
   };
 
   // Track whether the form has been changed since mount (don't auto-save on initial load)
@@ -1084,6 +1138,8 @@ const NinetysDiagnosis: React.FC = () => {
           }
           if (entry.label === "SpO2" && v.oxygen_saturation != null) return { ...entry, value: String(v.oxygen_saturation) };
           if (entry.label === "Respiration" && v.respiratory_rate != null) return { ...entry, value: String(v.respiratory_rate) };
+          if (entry.label === "Height" && v.height != null) return { ...entry, value: String(v.height) };
+          if (entry.label === "Weight" && v.weight != null) return { ...entry, value: String(v.weight) };
           if (entry.label === "BMI" && v.bmi != null) return { ...entry, value: String(v.bmi) };
           if (entry.label === "Blood Sugar" && v.blood_sugar != null) return { ...entry, value: String(v.blood_sugar) };
           return entry;
@@ -1184,13 +1240,33 @@ const NinetysDiagnosis: React.FC = () => {
       setSaveStatus("saved");
       setTimeout(() => setSaveStatus("idle"), 2000);
     } catch (err) {
+      // If offline — queue the operation instead of showing an error
+      if (!navigator.onLine) {
+        const vid = visitIdRef.current;
+        if (vid) {
+          await enqueue("patch", vid, {
+            chief_complaint: chiefComplaint || undefined,
+            notes: notes || undefined,
+            advice: advice || undefined,
+            follow_up_date: followUpDate || undefined,
+            lab_tests: labTests ? labTests.split(",").map(s => s.trim()).filter(Boolean) : undefined,
+            vitals: buildVitalsPayload(vitals),
+          } as Record<string, unknown>);
+        } else {
+          await enqueue("create", null, buildVisitPayload() as Record<string, unknown>);
+        }
+        await refreshPending();
+        setSaveStatus("queued");
+        setTimeout(() => setSaveStatus("idle"), 3000);
+        return;
+      }
       const msg = err instanceof DiagnosisApiError ? err.message : "Save failed";
       setSubmitError(msg);
       setSaveStatus("error");
       setTimeout(() => setSaveStatus("idle"), 3000);
     }
   }, [patientId, doctorId, chiefComplaint, notes, advice, followUpDate, labTests,
-      vitals, medications, buildVisitPayload, setSearchParams]);
+      vitals, medications, buildVisitPayload, refreshPending, setSearchParams]);
 
   // ── Debounced auto-save (1.5 s after last change) ───────────────────────────
   useEffect(() => {
@@ -1220,7 +1296,7 @@ const NinetysDiagnosis: React.FC = () => {
     try {
       let vid = visitId;
       if (!vid) {
-        if (!patientId || !doctorId) { navigate("/soap-diagnosis-pad"); return; }
+        if (!patientId || !doctorId) { navigate("/continue-diagnosis"); return; }
         const res = await DiagnosisAPI.createVisit(buildVisitPayload() as any);
         vid = res.visit.visit_id;
         setVisitId(vid);
@@ -1252,7 +1328,7 @@ const NinetysDiagnosis: React.FC = () => {
         }
         prescriptionSavedMedsCountRef.current = medications.length;
       }
-      navigate(`/soap-diagnosis-pad?visit_id=${vid}&patient_id=${patientId}&doctor_id=${doctorId}`);
+      navigate(`/continue-diagnosis?visit_id=${vid}&patient_id=${patientId}&doctor_id=${doctorId}`);
     } catch (err) {
       const msg = err instanceof DiagnosisApiError ? err.message : "Submit failed";
       setSubmitError(msg);
@@ -1270,7 +1346,7 @@ const NinetysDiagnosis: React.FC = () => {
   const progress = Math.round((steps.filter(s => s.done).length / steps.length) * 100);
 
   return (
-    <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
+    <div className="min-h-screen bg-[#f5f5f7]">
       {/* ── Validation Toast ── */}
       {toast && (
         <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[9999] flex items-start gap-3 bg-red-600 text-white px-4 py-3 rounded-2xl shadow-xl max-w-sm w-full mx-4 animate-[fadeIn_0.2s_ease]">
@@ -1292,7 +1368,7 @@ const NinetysDiagnosis: React.FC = () => {
           </button>
         </div>
       )}
-      {showScribeModal && <AIScribeModal onClose={() => setShowScribeModal(false)} onApply={() => navigate(`/soap-diagnosis-pad?visit_id=${visitId || ""}&patient_id=${patientId}&doctor_id=${doctorId}`)} />}
+      {showScribeModal && <AIScribeModal onClose={() => setShowScribeModal(false)} onApply={() => navigate(`/continue-diagnosis?visit_id=${visitId || ""}&patient_id=${patientId}&doctor_id=${doctorId}`)} />}
       {showAddMedicine && (
         <AddMedicineModal
           onClose={() => setShowAddMedicine(false)}
@@ -1301,51 +1377,77 @@ const NinetysDiagnosis: React.FC = () => {
       )}
       <Sidebar />
 
-      <PageContainer className="flex flex-col overflow-hidden min-h-0">
+      {/* Content offset: desktop shifts right by sidebar width; mobile adds top space for hamburger */}
+      <div className="lg:pl-[84px] min-h-screen flex flex-col p-2 sm:p-3">
+      <PageContainer className="flex flex-col overflow-hidden min-h-0 flex-1">
 
         {/* ── Header ── */}
-        <div className="px-5 py-4 border-b border-slate-100 flex-shrink-0">
-          <div className="flex items-center justify-between mb-5">
-            <div className="flex items-center gap-3">
-              <div className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm ${BLUE_GRADIENT}`}>
+        <div className="px-4 pt-14 pb-3 lg:pt-3 border-b border-slate-100 flex-shrink-0">
+          {/* Row 1: icon + title + Continue button */}
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className={`w-9 h-9 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm ${BLUE_GRADIENT}`}>
                 <IcStethoscope />
               </div>
-              <div>
-                <h1 className="text-[15px] font-bold text-slate-900 leading-tight">Diagnosis Pad</h1>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {patient
-                    ? `Patient: ${patient.first_name} ${patient.last_name}\u00a0•\u00a0Age: ${calcAge(patient.date_of_birth)}\u00a0•\u00a0ID: ${fmtPatientId(patient.patient_id)}`
-                    : patientId ? `ID: ${fmtPatientId(patientId)}` : "Loading patient…"}
-                </p>
-              </div>
+              <h1 className="text-[15px] font-bold text-slate-900 leading-tight truncate">Diagnosis Pad</h1>
             </div>
+            <button
+              onClick={handleContinue}
+              disabled={isSubmitting}
+              className={`flex items-center gap-1.5 px-3 py-1.5 sm:px-5 sm:py-2 rounded-xl text-white text-xs sm:text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 flex-shrink-0 ml-2 ${BLUE_GRADIENT}`}
+            >
+              <IcSend />{isSubmitting ? "Saving…" : "Continue"}
+            </button>
+          </div>
 
-            <div className="flex items-center gap-2">
-              <button onClick={() => setShowScribeModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium hover:bg-purple-100 transition-colors">
-                <IcSparkle />AI Scribe
-              </button>
-              <button
-                onClick={handleSaveDraft}
-                disabled={saveStatus === "saving"}
-                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full border text-xs font-medium transition-colors disabled:opacity-50 ${
-                  saveStatus === "saved"
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                    : saveStatus === "error"
-                    ? "border-red-300 bg-red-50 text-red-700"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                <IcSave />
-                {saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved!" : saveStatus === "error" ? "Error" : "Save Draft"}
-              </button>
-              <button
-                onClick={handleContinue}
-                disabled={isSubmitting}
-                className={`flex items-center gap-2 px-5 py-2 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 ${BLUE_GRADIENT}`}
-              >
-                <IcSend />{isSubmitting ? "Saving…" : "Continue"}
-              </button>
-            </div>
+          {/* Row 2: patient details */}
+          <p className="text-xs text-slate-400 mb-2 pl-[46px] sm:pl-[52px]">
+            {patient
+              ? `Patient: ${patient.first_name} ${patient.last_name}\u00a0•\u00a0Age: ${calcAge(patient.date_of_birth)}\u00a0•\u00a0ID: ${fmtPatientId(patient.patient_id)}`
+              : patientId ? `ID: ${fmtPatientId(patientId)}` : "Loading patient…"}
+          </p>
+
+          {/* Row 3: AI Scribe + Save Draft + offline indicator */}
+          <div className="flex items-center justify-center gap-2 mb-3 flex-wrap">
+            <button onClick={() => setShowScribeModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium hover:bg-purple-100 transition-colors">
+              <IcSparkle />AI Scribe
+            </button>
+            <button
+              onClick={handleSaveDraft}
+              disabled={saveStatus === "saving"}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors disabled:opacity-50 ${
+                saveStatus === "saved"
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                  : saveStatus === "queued"
+                  ? "border-amber-300 bg-amber-50 text-amber-700"
+                  : saveStatus === "error"
+                  ? "border-red-300 bg-red-50 text-red-700"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <IcSave />
+              {saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved!" : saveStatus === "queued" ? "Queued" : saveStatus === "error" ? "Error" : "Save Draft"}
+            </button>
+
+            {/* Offline / sync status pill */}
+            {!isOnline && (
+              <span className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-xs font-medium text-amber-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block" />
+                Offline{syncPending > 0 ? ` · ${syncPending} queued` : ""}
+              </span>
+            )}
+            {isOnline && syncState === "syncing" && (
+              <span className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-50 border border-sky-300 text-xs font-medium text-sky-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-500 inline-block animate-pulse" />
+                Syncing…
+              </span>
+            )}
+            {isOnline && syncState === "conflict" && (
+              <span className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-50 border border-red-300 text-xs font-medium text-red-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block" />
+                Sync conflict
+              </span>
+            )}
           </div>
 
           {/* Error banner */}
@@ -1451,6 +1553,7 @@ const NinetysDiagnosis: React.FC = () => {
 
         </div>
       </PageContainer>
+      </div>
     </div>
   );
 };

@@ -366,9 +366,9 @@ const AllergiesPanel: React.FC<AllergiesPanelProps> = ({ patientId }) => {
         {!showAddForm && !editingId && (
           <button
             onClick={() => setShowAddForm(true)}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-semibold transition-colors"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity bg-gradient-to-br from-blue-500 to-sky-400"
           >
-            <IcPlus />Add
+            <IcPlus /> Add
           </button>
         )}
       </div>

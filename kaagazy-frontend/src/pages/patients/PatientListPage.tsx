@@ -185,14 +185,16 @@ const PatientListPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
+    <div className="min-h-screen bg-[#f5f5f7]">
       <Sidebar />
 
+      {/* Content offset for fixed sidebar */}
+      <div className="lg:pl-[84px] pt-14 lg:pt-0 min-h-screen">
       {/* Main Content */}
       <div className="flex-1 min-w-0 px-2 py-2 md:p-4">
         <div className="mx-auto max-w-6xl">
           {/* Header with Search and Action Buttons */}
-          <div className="mb-4 md:mb-6 flex flex-col gap-3 pl-10 md:pl-0 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4">
+          <div className="mb-4 md:mb-6 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4">
             <SearchBar
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
@@ -354,6 +356,7 @@ const PatientListPage: React.FC = () => {
           animation: scale-in 0.2s ease-out;
         }
       `}</style>
+      </div>
     </div>
   );
 };
