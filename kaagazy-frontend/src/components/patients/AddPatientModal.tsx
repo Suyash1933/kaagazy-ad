@@ -118,12 +118,13 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
         },
         address: {
           address: d.address,
-          city: d.city || undefined,
-          state: d.state || undefined,
-          pincode: d.pincode || undefined,
+          city: d.city,
+          state: d.state,
+          pincode: d.pincode,
         },
       };
 
+      console.log("Sending create patient payload:", JSON.stringify(payload, null, 2));
       const createdPatient = await PatientAPI.create(payload as any);
       console.log("Created patient response:", createdPatient);
       

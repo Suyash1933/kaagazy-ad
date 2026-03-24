@@ -1,7 +1,6 @@
 import { fetchAuthSession } from "aws-amplify/auth";
 import type { PatientCreateInput, PatientDbRecord } from "../schemas/patient.schema";
 import { API_BASE_URL } from "../constants";
-const CLINIC_ID = process.env.REACT_APP_CLINIC_ID || "22222222-2222-2222-2222-222222222222";
 
 interface ApiError {
   message: string;
@@ -63,10 +62,29 @@ async function apiRequest<T>(
       }
 
       // Extract message from nested error object or top-level
-      const errorMessage = errorData.error?.message 
-        || errorData.message 
-        || errorData.detail 
-        || `HTTP ${response.status}: ${response.statusText}`;
+      let errorMessage: string;
+      if (errorData.error?.message) {
+        // BaseAPIResponse error envelope: {success: false, error: {code, message, details}}
+        errorMessage = errorData.error.message;
+        // Append field info from details if available and not already in message
+        if (errorData.error.details?.field && !errorMessage.includes(errorData.error.details.field)) {
+          errorMessage = `${errorMessage} (${errorData.error.details.field})`;
+        }
+      } else if (errorData.message) {
+        errorMessage = errorData.message;
+      } else if (Array.isArray(errorData.detail)) {
+        // FastAPI 422 validation error format (raw, no custom handler)
+        errorMessage = errorData.detail
+          .map((e: any) => {
+            const field = (e.loc as string[] | undefined)?.slice(1).join(".") ?? "field";
+            return `${e.msg ?? "Validation error"} (${field})`;
+          })
+          .join("; ");
+      } else if (errorData.detail) {
+        errorMessage = String(errorData.detail);
+      } else {
+        errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+      }
 
       throw new PatientApiError(
         errorMessage,
@@ -107,16 +125,9 @@ async function apiRequest<T>(
 export async function createPatient(
   patientData: PatientCreateInput
 ): Promise<PatientDbRecord> {
-  const payload = {
-    ...patientData,
-    clinic_id: CLINIC_ID,
-  };
-
-  console.log("Creating patient with payload:", payload);
-
   return apiRequest<PatientDbRecord>("/patients", {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(patientData),
   });
 }
 
@@ -139,10 +150,8 @@ export async function updatePatient(
   });
 }
 
-export async function getPatients(
-  clinicId: string = CLINIC_ID
-): Promise<PatientDbRecord[]> {
-  return apiRequest<PatientDbRecord[]>(`/patients?clinic_id=${clinicId}`, {
+export async function getPatients(): Promise<PatientDbRecord[]> {
+  return apiRequest<PatientDbRecord[]>("/patients", {
     method: "GET",
   });
 }

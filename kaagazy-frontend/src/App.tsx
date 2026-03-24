@@ -22,13 +22,26 @@ import StartVisitPage from "./pages/visit/StartVisitPage";
 import PatientListPage from "./pages/patients/PatientListPage";
 import PatientPage from "./pages/patients/PatientPage";
 import VitalsTrendPage from "./pages/vitals/VitalsTrendPage";
-import { AddPatientProvider } from "./contexts/AddPatientContext";
+import { AddPatientProvider, useAddPatient } from "./contexts/AddPatientContext";
+import { AddPatientModal } from "./components/patients";
+
+const GlobalModals: React.FC = () => {
+  const { isAddPatientModalOpen, closeAddPatientModal } = useAddPatient();
+  return (
+    <AddPatientModal
+      isOpen={isAddPatientModalOpen}
+      onClose={closeAddPatientModal}
+      onSuccess={() => window.dispatchEvent(new Event("patientCreated"))}
+    />
+  );
+};
 
 const App: React.FC = () => {
   return (
     <AddPatientProvider>
       <BrowserRouter>
         <ToastContainer position="top-right" autoClose={3000} />
+        <GlobalModals />
         <Routes>
           {/* Public routes */}
           <Route path="/login" element={<LoginPage />} />

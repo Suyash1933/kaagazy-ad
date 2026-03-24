@@ -68,6 +68,8 @@ const PatientsSchema = z.object({
   created_at: z.string().datetime().optional(),
   updated_at: z.string().datetime().optional(),
   name: z.string().optional(), // Computed field from API
+  display_id: z.string().optional(), // Computed field from API (e.g. "PAT-A3KQ9Z")
+  patient_no: z.number().optional(),
 });
 
 // PATIENT_CONTACTS TABLE
@@ -211,9 +213,9 @@ export const PatientCreateFormSchema = z.object({
   aadhar_number: z.string().regex(aadhaarRegex, "Please enter a valid 12-digit Aadhaar number"),
   abha_id: z.string().optional().or(z.string().length(0)),
   address: z.string().min(5, "Address must be at least 5 characters").max(500),
-  city: z.string().max(100).optional().or(z.string().length(0)),
-  state: z.string().max(100).optional().or(z.string().length(0)),
-  pincode: z.string().max(10).optional().or(z.string().length(0)),
+  city: z.string().min(1, "City is required").max(100),
+  state: z.string().min(1, "State is required").max(100),
+  pincode: z.string().min(1, "Pincode is required").max(10),
   clinic_id: z.string().uuid().optional(),
 });
 
