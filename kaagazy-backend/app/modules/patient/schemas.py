@@ -13,6 +13,9 @@ from pydantic import (
     model_validator,
 )
 
+from app.core import patient_id as _pid
+from app.core.config import settings
+
 from app.core.validators import AadharNumber, PhoneNumber
 
 
@@ -74,6 +77,7 @@ class PatientUpdate(BaseModel):
 class PatientResponse(BaseModel):
     patient_id: UUID
     clinic_id: UUID
+    patient_no: Optional[int] = None
     title: Optional[str] = None
     first_name: str
     last_name: str
@@ -96,6 +100,13 @@ class PatientResponse(BaseModel):
     @property
     def name(self) -> str:
         return f"{self.first_name} {self.last_name}"
+
+    @computed_field
+    @property
+    def display_id(self) -> str:
+        if self.patient_no is None:
+            return "PAT-??????"
+        return _pid.encode(self.patient_no, settings.PATIENT_ID_SALT)
 
     model_config = ConfigDict(from_attributes=True, arbitrary_types_allowed=True)
 
@@ -439,7 +450,7 @@ class PatientMediaResponse(BaseModel):
 
 class PatientFullCreate(BaseModel):
     # Core (required)
-    clinic_id: UUID
+    clinic_id: Optional[UUID] = None  # set server-side from current_user.clinic_id
     first_name: str = Field(..., max_length=50)
     last_name: str = Field(..., max_length=50)
     date_of_birth: date
@@ -553,6 +564,7 @@ class PatientPatchUpdate(BaseModel):
 class PatientFullResponse(BaseModel):
     patient_id: UUID
     clinic_id: UUID
+    patient_no: Optional[int] = None
     title: Optional[str] = None
     first_name: str
     last_name: str
@@ -575,6 +587,13 @@ class PatientFullResponse(BaseModel):
     @property
     def name(self) -> str:
         return f"{self.first_name} {self.last_name}"
+
+    @computed_field
+    @property
+    def display_id(self) -> str:
+        if self.patient_no is None:
+            return "PAT-??????"
+        return _pid.encode(self.patient_no, settings.PATIENT_ID_SALT)
 
     # Nested (None if not yet created)
     contact: Optional[PatientContactResponse] = None

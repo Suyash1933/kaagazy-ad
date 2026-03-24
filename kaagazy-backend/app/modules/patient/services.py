@@ -5,7 +5,7 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import case, func, literal, or_
+from sqlalchemy import case, func, literal, or_, text
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
 
@@ -127,6 +127,20 @@ class PatientService:
             )
             db_patient = Patient(**core_fields, created_by=created_by)
             db.add(db_patient)
+            db.flush()
+
+            # Atomically assign per-clinic patient_no.
+            row = db.execute(
+                text("""
+                    INSERT INTO clinic_patient_counters (clinic_id, last_no)
+                    VALUES (:cid, 1)
+                    ON CONFLICT (clinic_id) DO UPDATE
+                        SET last_no = clinic_patient_counters.last_no + 1
+                    RETURNING last_no
+                """),
+                {"cid": str(db_patient.clinic_id)},
+            ).fetchone()
+            db_patient.patient_no = row[0]
             db.flush()
 
             pid = db_patient.patient_id

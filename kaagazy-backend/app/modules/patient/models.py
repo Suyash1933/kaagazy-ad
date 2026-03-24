@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     Date,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     Enum as SQLEnum,
 )
 from sqlalchemy.dialects.postgresql import JSON, UUID as PG_UUID
@@ -26,7 +28,12 @@ from app.modules.patient.schemas import AllergyReactionType, AllergySeverity, Ge
 class Patient(Base):
     __tablename__ = "patients"
 
+    __table_args__ = (
+        UniqueConstraint("clinic_id", "patient_no", name="uq_patients_clinic_patient_no"),
+    )
+
     patient_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    patient_no = Column(BigInteger, nullable=True)
     clinic_id = Column(
         PG_UUID(as_uuid=True), nullable=False, index=True
     )  # FK to clinics.id - will be added when clinics module exists

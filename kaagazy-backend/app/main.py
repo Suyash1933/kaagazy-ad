@@ -285,6 +285,78 @@ def _apply_migrations() -> None:
             END $$;
         """))
 
+        # ── Patient display ID: per-clinic counter table ────────────────────
+        conn.execute(text("""
+            ALTER TABLE patients
+                ADD COLUMN IF NOT EXISTS patient_no BIGINT
+        """))
+        # Per-clinic atomic counter table.
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS clinic_patient_counters (
+                clinic_id UUID PRIMARY KEY,
+                last_no   BIGINT NOT NULL DEFAULT 0
+            )
+        """))
+        # Backfill existing patients: assign per-clinic sequential numbers.
+        conn.execute(text("""
+            WITH numbered AS (
+                SELECT patient_id, clinic_id,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY clinic_id ORDER BY created_at, patient_id
+                       ) AS rn
+                FROM patients
+                WHERE patient_no IS NULL
+            )
+            UPDATE patients p
+            SET patient_no = n.rn
+            FROM numbered n
+            WHERE p.patient_id = n.patient_id
+        """))
+        # Seed counters from backfilled data.
+        conn.execute(text("""
+            INSERT INTO clinic_patient_counters (clinic_id, last_no)
+            SELECT clinic_id, MAX(patient_no)
+            FROM patients
+            WHERE patient_no IS NOT NULL
+            GROUP BY clinic_id
+            ON CONFLICT (clinic_id) DO UPDATE
+                SET last_no = GREATEST(
+                    clinic_patient_counters.last_no,
+                    EXCLUDED.last_no
+                )
+        """))
+        # Drop old global unique constraint if it exists from a prior migration run.
+        conn.execute(text("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = 'uq_patients_patient_no'
+                ) THEN
+                    ALTER TABLE patients DROP CONSTRAINT uq_patients_patient_no;
+                END IF;
+            END $$
+        """))
+        # Remove the nextval default first (sequence can't be dropped while referenced).
+        conn.execute(text("""
+            ALTER TABLE patients ALTER COLUMN patient_no DROP DEFAULT
+        """))
+        # Drop old global sequence if it exists.
+        conn.execute(text("DROP SEQUENCE IF EXISTS patient_no_seq"))
+        # Add composite unique constraint (clinic_id, patient_no).
+        conn.execute(text("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint
+                    WHERE conname = 'uq_patients_clinic_patient_no'
+                ) THEN
+                    ALTER TABLE patients
+                        ADD CONSTRAINT uq_patients_clinic_patient_no
+                        UNIQUE (clinic_id, patient_no);
+                END IF;
+            END $$
+        """))
+
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS soap_notes (
                 soap_note_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
