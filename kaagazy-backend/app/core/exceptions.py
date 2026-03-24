@@ -40,16 +40,28 @@ async def validation_exception_handler(
     """Normalize Pydantic validation errors into the standard error envelope."""
     errors = exc.errors()
     first = errors[0] if errors else {}
-    field = " -> ".join(str(loc) for loc in first.get("loc", []))
+    # Build a human-readable field path, skipping the leading 'body' loc
+    raw_locs = [str(loc) for loc in first.get("loc", [])]
+    display_locs = raw_locs[1:] if raw_locs and raw_locs[0] == "body" else raw_locs
+    field = " → ".join(raw_locs)
+    display_field = " → ".join(display_locs) if display_locs else field
     value = first.get("input")
-    message = first.get("msg", "Validation error")
+    base_message = first.get("msg", "Validation error")
+
+    # Include field in message so the frontend toast shows which field failed
+    message = f"{base_message}: {display_field}" if display_field else base_message
 
     if len(errors) > 1:
         message = f"{message} (and {len(errors) - 1} more error(s))"
 
     logger.warning(
         "Validation error",
-        extra={"field": field, "error_count": len(errors), "path": request.url.path},
+        extra={
+            "field": field,
+            "error_count": len(errors),
+            "path": request.url.path,
+            "errors": [{"loc": e.get("loc"), "msg": e.get("msg"), "type": e.get("type")} for e in errors],
+        },
     )
 
     return _make_error_response(

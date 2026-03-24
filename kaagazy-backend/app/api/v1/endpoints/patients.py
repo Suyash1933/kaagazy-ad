@@ -1,4 +1,3 @@
-from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
@@ -32,6 +31,7 @@ def create_patient(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    patient_in.clinic_id = current_user.clinic_id
     patient = patient_service.create_patient_full(
         db=db, data=patient_in, created_by=current_user.user_id
     )
@@ -67,12 +67,11 @@ def get_patient(
 def list_patients(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    clinic_id: Optional[UUID] = Query(None),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     patients = patient_service.get_patients(
-        db=db, skip=skip, limit=limit, clinic_id=clinic_id
+        db=db, skip=skip, limit=limit, clinic_id=current_user.clinic_id
     )
     write_compliance_log(
         user_id=current_user.user_id,
