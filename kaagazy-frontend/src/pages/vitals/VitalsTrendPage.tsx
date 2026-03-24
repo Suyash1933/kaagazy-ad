@@ -16,6 +16,8 @@ import html2canvas from "html2canvas";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
 import { DiagnosisAPI, VitalsTrendPoint } from "../../services/diagnosis.service";
+import { PatientAPI } from "../../services/patient.service";
+import type { PatientDbRecord } from "../../schemas/patient.schema";
 import { IS_DEV, DEV_PATIENT_ID } from "../../constants";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -226,6 +228,7 @@ const VitalsTrendPage: React.FC = () => {
   const [searchParams]              = useSearchParams();
   const patientId                   = searchParams.get("patient_id") ?? (IS_DEV ? DEV_PATIENT_ID : "");
 
+  const [patient,    setPatient]    = useState<PatientDbRecord | null>(null);
   const [allData,    setAllData]    = useState<VitalPoint[]>([]);
   const [savedAt,    setSavedAt]    = useState<string | null>(null);
   const [loading,    setLoading]    = useState(true);
@@ -247,6 +250,12 @@ const VitalsTrendPage: React.FC = () => {
       window.removeEventListener("offline", goOffline);
     };
   }, []);
+
+  // Fetch patient info for header
+  useEffect(() => {
+    if (!patientId) return;
+    PatientAPI.getById(patientId).then(setPatient).catch(() => {});
+  }, [patientId]);
 
   // Fetch vitals from API; fall back to cache then mock
   useEffect(() => {
@@ -325,9 +334,10 @@ const VitalsTrendPage: React.FC = () => {
   const RANGE_BTNS: DateRange[] = ["7D", "30D", "90D"];
 
   return (
-    <div className="min-h-screen bg-[#f5f5f7] flex gap-3 p-3">
+    <div className="min-h-screen bg-[#f5f5f7]">
       <Sidebar />
-      <PageContainer className="flex flex-col overflow-hidden min-h-0">
+      <div className="lg:pl-[84px] pt-14 lg:pt-3 p-3 h-screen flex flex-col">
+      <PageContainer className="flex flex-col overflow-hidden flex-1">
 
         {/* ── Offline banner ── */}
         {!isOnline && (
@@ -347,16 +357,25 @@ const VitalsTrendPage: React.FC = () => {
           <div className="flex items-start justify-between gap-4">
             {/* Patient info */}
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center flex-shrink-0">
-                <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white" aria-hidden="true">
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-                </svg>
+              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center flex-shrink-0 text-white text-sm font-bold select-none">
+                {patient
+                  ? `${patient.first_name?.[0] ?? ""}${patient.last_name?.[0] ?? ""}`.toUpperCase()
+                  : <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" /></svg>
+                }
               </div>
               <div>
-                <p className="text-sm font-bold text-slate-900">Vitals Trend</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-bold text-slate-900">
+                    {patient ? `${patient.first_name} ${patient.last_name}` : "Vitals Trend"}
+                  </p>
+                  {patient?.display_id && (
+                    <span className="text-xs font-mono text-slate-400 bg-slate-100 rounded px-1.5 py-0.5">
+                      {patient.display_id}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-slate-400">
-                  Patient vitals history
+                  Vitals trend
                   {savedAt && isOnline && (
                     <span className="ml-2 text-slate-300">· Synced {formatSyncTime(savedAt)}</span>
                   )}
@@ -564,6 +583,7 @@ const VitalsTrendPage: React.FC = () => {
         )}
 
       </PageContainer>
+      </div>
     </div>
   );
 };
