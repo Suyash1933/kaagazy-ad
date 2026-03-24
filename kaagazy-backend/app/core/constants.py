@@ -5,6 +5,11 @@ Add module-specific sections below as the codebase grows.
 
 from uuid import UUID
 
+# ── Authorization ─────────────────────────────────────────────────────────────
+
+# 403 detail string used by all clinic-ownership checks.
+ACCESS_DENIED_DETAIL = "Access denied"
+
 # ── Auth / Dependencies ───────────────────────────────────────────────────────
 
 # Fixed mock identity used when AUTH_ENABLED=False (dev/test only).

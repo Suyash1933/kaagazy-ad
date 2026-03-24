@@ -1,15 +1,16 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user, CurrentUser
 from app.core.compliance_audit import write_compliance_log
-from app.core.constants import PATIENT_DETAIL_ROUTE, PATIENTS_ROUTE
+from app.core.constants import ACCESS_DENIED_DETAIL, PATIENT_DETAIL_ROUTE, PATIENTS_ROUTE
 from app.core.db import get_db
 from app.core.logging_context import get_ip_address
 from app.core.responses import BaseAPIResponse
 from app.core.utils import utcnow
+from app.modules.patient.models import Patient
 from app.modules.patient.schemas import (
     PatientFullCreate,
     PatientFullResponse,
@@ -19,6 +20,15 @@ from app.modules.patient.schemas import (
 from app.modules.patient.services import patient_service
 
 router = APIRouter()
+
+
+def _require_patient_clinic(db: Session, patient_id: UUID, clinic_id: UUID | None) -> None:
+    """Raise 403 if the patient does not belong to the caller's clinic."""
+    if clinic_id is None:
+        return  # AUTH_ENABLED=False (dev/test)
+    row = db.query(Patient.clinic_id).filter(Patient.patient_id == patient_id).first()
+    if row is None or row.clinic_id != clinic_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL)
 
 
 @router.post(
@@ -47,6 +57,7 @@ def get_patient(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    _require_patient_clinic(db, patient_id, current_user.clinic_id)
     patient = patient_service.get_patient_full(db=db, patient_id=patient_id)
     write_compliance_log(
         user_id=current_user.user_id,
@@ -110,6 +121,7 @@ def update_patient(
         "emergency_contacts": [{"name": "John", "contact_number": "+91..."}]
     }
     """
+    _require_patient_clinic(db, patient_id, current_user.clinic_id)
     patient = patient_service.update_patient_by_tables(
         db=db, patient_id=patient_id, data=patient_in
     )
@@ -125,5 +137,6 @@ def delete_patient(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    _require_patient_clinic(db, patient_id, current_user.clinic_id)
     patient = patient_service.delete_patient(db=db, patient_id=patient_id)
     return BaseAPIResponse(success=True, data=patient, timestamp=utcnow())

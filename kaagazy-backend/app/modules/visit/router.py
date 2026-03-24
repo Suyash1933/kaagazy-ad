@@ -3,12 +3,15 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import CurrentUser, get_current_user
+from app.core.constants import ACCESS_DENIED_DETAIL
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
+from app.modules.patient.models import Patient
+from app.modules.visit.models import Visit
 from app.modules.visit.schemas import (
     SoapPatchUpdate,
     SyncBatchRequest,
@@ -25,6 +28,25 @@ from app.modules.visit.schemas import (
 from app.modules.visit.service import visit_service
 
 router = APIRouter()
+
+
+def _require_patient_clinic(db: Session, patient_id: UUID, clinic_id: UUID | None) -> None:
+    """Raise 403 if the patient does not belong to the caller's clinic."""
+    if clinic_id is None:
+        return  # AUTH_ENABLED=False (dev/test)
+    row = db.query(Patient.clinic_id).filter(Patient.patient_id == patient_id).first()
+    if row is None or row.clinic_id != clinic_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL)
+
+
+def _require_visit_clinic(db: Session, visit_id: UUID, clinic_id: UUID | None) -> None:
+    """Raise 403 if the visit's patient does not belong to the caller's clinic."""
+    if clinic_id is None:
+        return  # AUTH_ENABLED=False (dev/test)
+    row = db.query(Visit.patient_id).filter(Visit.visit_id == visit_id).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Visit not found")
+    _require_patient_clinic(db, row.patient_id, clinic_id)
 
 
 def _now() -> datetime:
@@ -59,6 +81,7 @@ def patch_visit_soap(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[VisitResponse]:
+    _require_visit_clinic(db, visit_id, current_user.clinic_id)
     result = visit_service.patch_soap(
         db=db, visit_id=visit_id, data=data, updated_by=current_user.user_id
     )
@@ -75,6 +98,7 @@ def finalize_visit(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[VisitResponse]:
+    _require_visit_clinic(db, visit_id, current_user.clinic_id)
     result = visit_service.finalize_visit(
         db=db,
         visit_id=visit_id,
@@ -97,6 +121,7 @@ def get_patient_visits(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[VisitHistoryResponse]:
+    _require_patient_clinic(db, patient_id, current_user.clinic_id)
     result = visit_service.get_patient_visits(
         db=db, patient_id=patient_id, page=page, page_size=page_size,
         user_id=current_user.user_id,
@@ -114,6 +139,7 @@ def get_visit(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[VisitWithVitalsResponse]:
+    _require_visit_clinic(db, visit_id, current_user.clinic_id)
     result = visit_service.get_visit_full(
         db=db, visit_id=visit_id, user_id=current_user.user_id
     )
@@ -130,6 +156,7 @@ def get_visit_summary(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[VisitSummaryResponse]:
+    _require_visit_clinic(db, visit_id, current_user.clinic_id)
     result = visit_service.get_visit_summary(
         db=db, visit_id=visit_id, user_id=current_user.user_id
     )
@@ -148,6 +175,7 @@ def record_vitals(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[VitalsWithWarningsResponse]:
+    _require_visit_clinic(db, visit_id, current_user.clinic_id)
     result = visit_service.record_vitals(
         db=db, visit_id=visit_id, data=data, recorded_by=current_user.user_id
     )
@@ -186,6 +214,7 @@ def get_vitals_trend(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[list[VitalsWithDateResponse]]:
+    _require_patient_clinic(db, patient_id, current_user.clinic_id)
     result = visit_service.get_vitals_trend(
         db=db, patient_id=patient_id, limit=limit
     )
