@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import { fetchAuthSession } from "aws-amplify/auth";
+import { DEV_DOCTOR_ID } from "../../constants";
 import { PatientAPI, PatientApiError } from "../../services/patient.service";
 import type { PatientDbRecord } from "../../schemas/patient.schema";
 import { hasFieldChanged } from "../../config/patientFieldMapping";
@@ -29,6 +31,7 @@ import AllergiesPanel from "../../components/AllergiesPanel";
 
 const PatientPage: React.FC = () => {
   const { id: patientId } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState("personal");
@@ -406,6 +409,19 @@ const PatientPage: React.FC = () => {
       setLoading(false);
     }
   }, [patientId, fetchPatientData]);
+
+  const handleStartVisit = async () => {
+    if (!patientId) return;
+    let doctorId = DEV_DOCTOR_ID;
+    try {
+      const session = await fetchAuthSession();
+      const sub = session.tokens?.accessToken?.payload?.sub as string | undefined;
+      if (sub) doctorId = sub;
+    } catch {
+      // unauthenticated — fall back to dev constant
+    }
+    navigate(`/90sdiagnosis?patient_id=${patientId}&doctor_id=${doctorId}`);
+  };
 
   const handleUpdatePatient = async () => {
     if (!patientId || !originalData) return;
@@ -789,13 +805,22 @@ const PatientPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 md:gap-4">
             {patientData?.patient_id && (
               <div className="rounded-full border border-teal-200 bg-gradient-to-br from-[#ECFEFF] to-[#EFF6FF] px-3 py-1.5 md:px-4 md:py-2 text-xs md:text-sm font-medium text-slate-600">
-                Patient ID: {patientData.patient_id.slice(0, 8)}
+                Patient ID: {patientData.display_id ?? patientData.patient_id.slice(0, 8)}
               </div>
             )}
-            <button 
+            <button
+              onClick={handleStartVisit}
+              disabled={!patientId}
+              className="rounded-lg px-4 py-2 md:px-5 md:py-2.5 text-xs md:text-sm font-medium text-white disabled:opacity-50 disabled:cursor-not-allowed"
+              style={{ background: 'linear-gradient(90deg, #10B981 0%, #22C55E 100%)' }}
+            >
+              Start Visit
+            </button>
+            <button
               onClick={handleUpdatePatient}
               disabled={saving}
-              className="rounded-lg bg-gradient-to-r from-cyan-400 to-blue-500 px-4 py-2 md:px-5 md:py-2.5 text-xs md:text-sm font-medium text-white hover:from-cyan-500 hover:to-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="rounded-lg px-4 py-2 md:px-5 md:py-2.5 text-xs md:text-sm font-medium text-white disabled:opacity-50 disabled:cursor-not-allowed"
+              style={{ background: 'linear-gradient(90deg, #00B8DB 0%, #2B7FFF 100%)' }}
             >
               {saving ? "Updating..." : "Update Patient"}
             </button>
