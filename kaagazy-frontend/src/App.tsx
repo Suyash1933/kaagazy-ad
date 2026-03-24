@@ -73,7 +73,7 @@ const App: React.FC = () => {
           <Route path="/start-visit" element={<StartVisitPage />} />
           <Route path="/patients" element={<PatientListPage />} />
           <Route path="/patients/:id" element={<PatientPage />} />
-          <Route path="/vitals" element={<VitalsTrendPage />} />
+          <Route path="/vitals/trend" element={<VitalsTrendPage />} />
 
           {/* Default redirect */}
           <Route path="/" element={<Navigate to="/login" replace />} />
