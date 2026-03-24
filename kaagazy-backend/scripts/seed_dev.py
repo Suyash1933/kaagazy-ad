@@ -58,21 +58,23 @@ from app.modules.prescription.models import DrugMaster, Prescription, Medication
 from app.modules.prescription.schemas import PrescriptionStatus
 
 # ── Fixed IDs (must match frontend constants.ts) ──────────────────────────────
-DEFAULT_CLINIC_ID  = UUID("22222222-2222-2222-2222-222222222222")
-DEFAULT_DOCTOR_ID  = UUID("11111111-1111-1111-1111-111111111111")
-DEFAULT_PATIENT_ID = UUID("44444444-4444-4444-4444-444444444444")
+DEFAULT_CLINIC_ID   = UUID("22222222-2222-2222-2222-222222222222")
+DEFAULT_DOCTOR_ID   = UUID("11111111-1111-1111-1111-111111111111")
+DEFAULT_PATIENT_ID  = UUID("44444444-4444-4444-4444-444444444444")
+DEFAULT_PATIENT2_ID = UUID("55555555-5555-5555-5555-555555555555")
 
 
 def jitter(base: float, spread: float, decimals: int = 1) -> float:
     return round(base + (random.random() - 0.5) * spread, decimals)
 
 
-def seed(clinic_id: UUID, doctor_id: UUID, patient_id: UUID) -> None:
+def seed(clinic_id: UUID, doctor_id: UUID, patient_id: UUID, patient2_id: UUID = DEFAULT_PATIENT2_ID) -> None:
     Base.metadata.create_all(bind=engine)
     print("✓ Schema ready\n")
-    CLINIC_ID  = clinic_id
-    DOCTOR_ID  = doctor_id
-    PATIENT_ID = patient_id
+    CLINIC_ID   = clinic_id
+    DOCTOR_ID   = doctor_id
+    PATIENT_ID  = patient_id
+    PATIENT2_ID = patient2_id
 
     db = SessionLocal()
     try:
@@ -455,18 +457,133 @@ def seed(clinic_id: UUID, doctor_id: UUID, patient_id: UUID) -> None:
         else:
             print("· Prescription already exists")
 
+        # ── Patient 2: Priya Sharma ───────────────────────────────────────────
+        if not db.get(Patient, PATIENT2_ID):
+            db.add(Patient(
+                patient_id=PATIENT2_ID,
+                clinic_id=CLINIC_ID,
+                created_by=DOCTOR_ID,
+                first_name="Priya",
+                last_name="Sharma",
+                date_of_birth=date(1995, 9, 3),
+                gender=Gender.FEMALE,
+                blood_group="O+",
+                marital_status="Single",
+                occupation="Teacher",
+                contact_number="+919988776655",
+            ))
+            db.commit()
+            print("✓ Patient 2 (Priya Sharma) seeded")
+        else:
+            print("· Patient 2 already exists")
+
+        # Patient 2 contact
+        has_p2_contact = db.execute(
+            select(PatientContact).where(PatientContact.patient_id == PATIENT2_ID)
+        ).scalars().first()
+        if not has_p2_contact:
+            aadhar2 = str(PATIENT2_ID).replace("-", "")[-12:]
+            db.add(PatientContact(
+                patient_id=PATIENT2_ID,
+                contact_number="+919988776655",
+                email="priya.sharma@example.com",
+                aadhar_number=aadhar2,
+            ))
+            db.commit()
+            print("✓ Patient 2 contact seeded")
+        else:
+            print("· Patient 2 contact already exists")
+
+        # Patient 2 medical profile
+        has_p2_profile = db.execute(
+            select(MedicalProfile).where(MedicalProfile.patient_id == PATIENT2_ID)
+        ).scalars().first()
+        if not has_p2_profile:
+            db.add(MedicalProfile(
+                patient_id=PATIENT2_ID,
+                medical_conditions=["Migraine", "Iron Deficiency Anaemia"],
+                current_medications="Sumatriptan 50mg PRN, Ferrous Sulphate 200mg OD",
+                lifestyle_options=["Non-Smoker", "Non-Drinker", "Regular Exercise"],
+            ))
+            db.commit()
+            print("✓ Patient 2 medical profile seeded")
+        else:
+            print("· Patient 2 medical profile already exists")
+
+        # Patient 2 visits + vitals (12 visits over 90 days — denser trend data)
+        existing_p2_visits = db.execute(
+            select(Visit).where(Visit.patient_id == PATIENT2_ID).order_by(Visit.visit_date)
+        ).scalars().all()
+
+        NUM_P2_VISITS = 12
+        if len(existing_p2_visits) < NUM_P2_VISITS:
+            now = datetime.now(timezone.utc)
+            interval_days = 90.0 / NUM_P2_VISITS
+
+            for i in range(NUM_P2_VISITS):
+                days_ago = 90 - i * interval_days + random.uniform(-0.5, 0.5)
+                visit_date = now - timedelta(days=days_ago)
+
+                visit2 = Visit(
+                    visit_id=uuid4(),
+                    patient_id=PATIENT2_ID,
+                    doctor_id=DOCTOR_ID,
+                    visit_date=visit_date,
+                    status=VisitStatus.FINALIZED.value,
+                    visit_type=VisitType.OPD.value,
+                    chief_complaint="Migraine follow-up" if i % 3 == 0 else "Routine follow-up",
+                    notes="Patient reports improvement.",
+                    finalized_at=visit_date,
+                    finalized_by=DOCTOR_ID,
+                )
+                db.add(visit2)
+                db.flush()
+
+                systolic2  = int(jitter(112, 14, 0))   # younger, lower BP
+                diastolic2 = int(jitter(72, 10, 0))
+                weight2    = Decimal(str(jitter(58.0, 1.5)))
+                height2    = Decimal("163.0")
+                bmi_val2   = float(weight2) / ((float(height2) / 100) ** 2)
+
+                db.add(Vitals(
+                    vital_id=uuid4(),
+                    visit_id=visit2.visit_id,
+                    blood_pressure_systolic=systolic2,
+                    blood_pressure_diastolic=diastolic2,
+                    heart_rate=int(jitter(74, 14, 0)),
+                    respiratory_rate=int(jitter(15, 3, 0)),
+                    temperature=Decimal(str(jitter(36.8, 0.5))),
+                    temperature_unit=TemperatureUnit.CELSIUS.value,
+                    oxygen_saturation=int(jitter(98.5, 1.5, 0)),
+                    weight=weight2,
+                    weight_unit=WeightUnit.KG.value,
+                    height=height2,
+                    height_unit=HeightUnit.CM.value,
+                    bmi=Decimal(str(round(bmi_val2, 1))),
+                    blood_sugar=Decimal(str(jitter(88, 18, 1))),
+                    recorded_by=DOCTOR_ID,
+                ))
+
+            db.commit()
+            print(f"✓ {NUM_P2_VISITS} visits + vitals seeded for Priya Sharma")
+        else:
+            print(f"· Patient 2 visits already exist ({len(existing_p2_visits)} found)")
+
         # ── Summary ───────────────────────────────────────────────────────────
         print()
         print("─" * 50)
-        print(f"  Patient ID : {PATIENT_ID}")
+        print(f"  Patient 1  : {PATIENT_ID}  (Rajesh Kumar)")
+        print(f"  Patient 2  : {PATIENT2_ID}  (Priya Sharma)")
         print(f"  Doctor ID  : {DOCTOR_ID}")
         print(f"  Clinic ID  : {CLINIC_ID}")
         print()
         print("  Frontend URLs:")
-        print(f"    Patients list    →  /patients")
-        print(f"    Patient detail   →  /patients/{PATIENT_ID}")
-        print(f"    Vitals trend     →  /vitals?patient_id={PATIENT_ID}")
-        print(f"    Start visit      →  /start-visit")
+        print(f"    Patients list       →  /patients")
+        print(f"    Patient 1 detail    →  /patients/{PATIENT_ID}")
+        print(f"    Patient 2 detail    →  /patients/{PATIENT2_ID}")
+        print(f"    Vitals trend (P1)   →  /vitals/trend?patient_id={PATIENT_ID}")
+        print(f"    Vitals trend (P2)   →  /vitals/trend?patient_id={PATIENT2_ID}")
+        print(f"    Start visit         →  /start-visit")
         print("─" * 50)
 
     except Exception as e:
@@ -479,12 +596,14 @@ def seed(clinic_id: UUID, doctor_id: UUID, patient_id: UUID) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Seed dev DB with demo data.")
-    parser.add_argument("--clinic-id",  default=str(DEFAULT_CLINIC_ID),  help="Target clinic UUID")
-    parser.add_argument("--doctor-id",  default=str(DEFAULT_DOCTOR_ID),  help="Target doctor UUID")
-    parser.add_argument("--patient-id", default=str(DEFAULT_PATIENT_ID), help="Patient UUID to create")
+    parser.add_argument("--clinic-id",   default=str(DEFAULT_CLINIC_ID),   help="Target clinic UUID")
+    parser.add_argument("--doctor-id",   default=str(DEFAULT_DOCTOR_ID),   help="Target doctor UUID")
+    parser.add_argument("--patient-id",  default=str(DEFAULT_PATIENT_ID),  help="Patient 1 UUID")
+    parser.add_argument("--patient2-id", default=str(DEFAULT_PATIENT2_ID), help="Patient 2 UUID (Priya Sharma)")
     args = parser.parse_args()
     seed(
         clinic_id=UUID(args.clinic_id),
         doctor_id=UUID(args.doctor_id),
         patient_id=UUID(args.patient_id),
+        patient2_id=UUID(args.patient2_id),
     )
