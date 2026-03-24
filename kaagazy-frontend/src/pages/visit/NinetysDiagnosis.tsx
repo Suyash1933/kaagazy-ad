@@ -1403,7 +1403,7 @@ const NinetysDiagnosis: React.FC = () => {
           {/* Row 2: patient details */}
           <p className="text-xs text-slate-400 mb-2 pl-[46px] sm:pl-[52px]">
             {patient
-              ? `Patient: ${patient.first_name} ${patient.last_name}\u00a0•\u00a0Age: ${calcAge(patient.date_of_birth)}\u00a0•\u00a0ID: ${fmtPatientId(patient.patient_id)}`
+              ? `Patient: ${patient.first_name} ${patient.last_name}\u00a0•\u00a0Age: ${calcAge(patient.date_of_birth)}\u00a0•\u00a0ID: ${patient.display_id ?? fmtPatientId(patient.patient_id)}`
               : patientId ? `ID: ${fmtPatientId(patientId)}` : "Loading patient…"}
           </p>
 

@@ -41,8 +41,17 @@ const IcArrow = () => (
 const StartVisitPage: React.FC = () => {
   const navigate = useNavigate();
 
-  const handleStartVisit = () => {
-    navigate(`/90sdiagnosis?patient_id=${PATIENT_ID}&doctor_id=${DOCTOR_ID}`);
+  const handleStartVisit = async () => {
+    let doctorId = DOCTOR_ID;
+    try {
+      const { fetchAuthSession } = await import("aws-amplify/auth");
+      const session = await fetchAuthSession();
+      const sub = session.tokens?.accessToken?.payload?.sub as string | undefined;
+      if (sub) doctorId = sub;
+    } catch {
+      // fallback
+    }
+    navigate(`/90sdiagnosis?patient_id=${PATIENT_ID}&doctor_id=${doctorId}`);
   };
 
   return (

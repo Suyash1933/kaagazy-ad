@@ -218,6 +218,8 @@ export const DiagnosisAPI = {
 
 export interface PatientInfo {
   patient_id: string;
+  display_id?: string;
+  patient_no?: number;
   first_name: string;
   last_name: string;
   date_of_birth: string;   // "YYYY-MM-DD"

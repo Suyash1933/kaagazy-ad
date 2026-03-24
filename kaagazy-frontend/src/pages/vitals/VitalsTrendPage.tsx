@@ -356,7 +356,7 @@ const VitalsTrendPage: React.FC = () => {
               <div>
                 <p className="text-sm font-bold text-slate-900">Vitals Trend</p>
                 <p className="text-xs text-slate-400">
-                  Patient {patientId ? patientId.slice(0, 8) + "…" : "—"}
+                  Patient vitals history
                   {savedAt && isOnline && (
                     <span className="ml-2 text-slate-300">· Synced {formatSyncTime(savedAt)}</span>
                   )}
