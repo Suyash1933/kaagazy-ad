@@ -89,6 +89,7 @@ const ContinueDiagnosis: React.FC = () => {
 
   const [patient, setPatient] = useState<PatientInfo | null>(null);
   const [doctor, setDoctor] = useState<UserInfo | null>(null);
+  const [doctorDisplayName, setDoctorDisplayName] = useState("");
   const [visit, setVisit] = useState<VisitResponse | null>(null);
   const [prescriptions, setPrescriptions] = useState<PrescriptionResponse[]>([]);
   const [observation, setObservation] = useState("");
@@ -134,6 +135,7 @@ const ContinueDiagnosis: React.FC = () => {
     ]).then(([p, d, v, rx]) => {
       setPatient(p);
       setDoctor(d);
+      setDoctorDisplayName(d ? `Dr. ${d.first_name} ${d.last_name}` : "");
       setVisit(v.visit);
       setPrescriptions(rx);
       // Restore observation from latest prescription
@@ -162,7 +164,7 @@ const ContinueDiagnosis: React.FC = () => {
   const handleDownloadPdf = () => {
     const patientName = patient ? `${patient.first_name} ${patient.last_name}` : "—";
     const age = patient?.date_of_birth ? calcAge(patient.date_of_birth) : "—";
-    const doctorName = doctor ? `Dr. ${doctor.first_name} ${doctor.last_name}` : "—";
+    const doctorName = doctorDisplayName || "—";
     const date = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 
     const medsHtml = latestRx?.medications.map((m, i) => `
@@ -212,7 +214,6 @@ const ContinueDiagnosis: React.FC = () => {
 
   const patientName = patient ? `${patient.first_name} ${patient.last_name}` : loading ? "Loading…" : "—";
   const patientAge  = patient?.date_of_birth ? calcAge(patient.date_of_birth) : "—";
-  const doctorName  = doctor ? `Dr. ${doctor.first_name} ${doctor.last_name}` : loading ? "Loading…" : "—";
   const visitDate   = visit?.visit_date
     ? new Date(visit.visit_date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })
     : new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -296,7 +297,13 @@ const ContinueDiagnosis: React.FC = () => {
                 </div>
                 <div className="flex flex-col gap-1">
                   <p className="text-xs text-slate-400 font-medium mb-1">Doctor Information</p>
-                  <p className="text-lg font-bold text-slate-800">{doctorName}</p>
+                  <input
+                    type="text"
+                    value={doctorDisplayName}
+                    onChange={e => setDoctorDisplayName(e.target.value)}
+                    placeholder={loading ? "Loading…" : "Dr. Name"}
+                    className="text-lg font-bold text-slate-800 bg-transparent border-b border-dashed border-slate-300 focus:border-sky-400 focus:outline-none w-full pb-0.5"
+                  />
                   <p className="text-sm text-slate-500">{doctor?.role ?? "—"}</p>
                 </div>
               </div>
