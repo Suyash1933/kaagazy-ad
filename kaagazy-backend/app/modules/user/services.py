@@ -30,11 +30,18 @@ class UserService:
         }
         user_role = role_map.get(role, UserRole.DOCTOR)
 
+        # Derive a placeholder name from the email local-part so the users table
+        # is never created with empty first/last name strings.
+        local = email.split("@")[0] if email else ""
+        parts = local.replace(".", " ").replace("_", " ").replace("-", " ").split()
+        first_name = parts[0].capitalize() if parts else "User"
+        last_name = " ".join(p.capitalize() for p in parts[1:]) if len(parts) > 1 else ""
+
         user = User(
             user_id=user_id,
             email=email,
-            first_name="",
-            last_name="",
+            first_name=first_name,
+            last_name=last_name,
             role=user_role,
         )
         user_repo.save(db, user)

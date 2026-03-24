@@ -1,13 +1,17 @@
 from dataclasses import dataclass
+from typing import Optional
 from uuid import UUID
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy.orm import Session
 
 from app.core.auth import verify_cognito_token
 from app.core.config import settings
 from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS, MOCK_EMAIL, MOCK_ROLE, MOCK_USER_ID
+from app.core.db import get_db
 from app.core.logging_context import set_user_id
+from app.modules.user.services import user_service
 
 security = HTTPBearer(auto_error=False)
 
@@ -17,15 +21,20 @@ class CurrentUser:
     user_id: UUID
     email: str
     role: str = ""
+    clinic_id: Optional[UUID] = None
 
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
+    db: Session = Depends(get_db),
 ) -> CurrentUser:
     """
     Authenticate the request by verifying the Cognito JWT Bearer token.
     When AUTH_ENABLED is False, returns a mock CurrentUser for development.
     Only permitted in local/development/test environments (startup also enforces this).
+
+    Always calls get_or_create_user so that any authenticated Cognito user is
+    automatically seeded into the users table on their first request.
     """
     if not settings.AUTH_ENABLED:
         if settings.ENVIRONMENT not in AUTH_DISABLED_ALLOWED_ENVS:
@@ -33,12 +42,29 @@ async def get_current_user(
                 status_code=401,
                 detail="Authentication is not properly configured for this environment.",
             )
-        user = CurrentUser(user_id=MOCK_USER_ID, email=MOCK_EMAIL, role=MOCK_ROLE)
-    elif not credentials:
-        raise HTTPException(status_code=401, detail="Missing authorization header")
-    else:
-        user_id, email, role = verify_cognito_token(credentials.credentials)
-        user = CurrentUser(user_id=user_id, email=email, role=role)
+        db_user = user_service.get_or_create_user(db, MOCK_USER_ID, MOCK_EMAIL, MOCK_ROLE)
+        set_user_id(str(MOCK_USER_ID))
+        return CurrentUser(
+            user_id=MOCK_USER_ID,
+            email=MOCK_EMAIL,
+            role=MOCK_ROLE,
+            clinic_id=db_user.clinic_id,
+        )
 
-    set_user_id(str(user.user_id))
-    return user
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Missing authorization header")
+
+    user_id, email, role = verify_cognito_token(credentials.credentials)
+    db_user = user_service.get_user(db, user_id)
+    set_user_id(str(user_id))
+    # DB role is authoritative — JWT custom:role is only present in ID tokens,
+    # not access tokens, so we can't rely on it.
+    db_role = ""
+    if db_user and db_user.role:
+        db_role = getattr(db_user.role, "value", str(db_user.role)) or ""
+    return CurrentUser(
+        user_id=user_id,
+        email=email,
+        role=db_role or role,
+        clinic_id=db_user.clinic_id if db_user else None,
+    )
