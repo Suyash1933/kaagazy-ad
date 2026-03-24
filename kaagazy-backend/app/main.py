@@ -357,6 +357,37 @@ def _apply_migrations() -> None:
             END $$
         """))
 
+        # ── Doctor display ID: global sequence on users table ──────────────
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS user_no BIGINT"))
+        conn.execute(text("CREATE SEQUENCE IF NOT EXISTS user_no_seq START WITH 1"))
+        # Backfill existing users.
+        conn.execute(text("""
+            WITH numbered AS (
+                SELECT user_id,
+                       ROW_NUMBER() OVER (ORDER BY created_at, user_id) AS rn
+                FROM users WHERE user_no IS NULL
+            )
+            UPDATE users u SET user_no = n.rn FROM numbered n WHERE u.user_id = n.user_id
+        """))
+        # Advance sequence past highest backfilled value.
+        conn.execute(text("""
+            SELECT setval('user_no_seq',
+                COALESCE((SELECT MAX(user_no) FROM users), 0) + 1, false)
+        """))
+        conn.execute(text(
+            "ALTER TABLE users ALTER COLUMN user_no SET DEFAULT nextval('user_no_seq')"
+        ))
+        conn.execute(text("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = 'uq_users_user_no'
+                ) THEN
+                    ALTER TABLE users ADD CONSTRAINT uq_users_user_no UNIQUE (user_no);
+                END IF;
+            END $$
+        """))
+
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS soap_notes (
                 soap_note_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -37,8 +37,9 @@ class Settings(BaseSettings):
     # Logging
     LOG_LEVEL: str = "INFO"
 
-    # Patient display-ID — XOR salt (32-bit).  Override per deployment.
+    # Display-ID XOR salts (32-bit). Override per deployment.
     PATIENT_ID_SALT: int = 0x5A3F1C2B
+    DOCTOR_ID_SALT:  int = 0x7B3E2A1F
 
     @property
     def cognito_issuer_url(self) -> str:

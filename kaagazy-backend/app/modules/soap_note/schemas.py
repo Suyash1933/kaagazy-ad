@@ -3,7 +3,10 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
+
+from app.core import doctor_id as _did
+from app.core.config import settings
 
 
 class SoapNoteUpsert(BaseModel):
@@ -47,8 +50,16 @@ class SoapNoteResponse(BaseModel):
 
 class UserInfoResponse(BaseModel):
     user_id: UUID
+    user_no: Optional[int] = None
     first_name: str
     last_name: str
     role: str
+
+    @computed_field
+    @property
+    def display_id(self) -> str:
+        if self.user_no is None:
+            return "DOC-??????"
+        return _did.encode(self.user_no, settings.DOCTOR_ID_SALT)
 
     model_config = ConfigDict(from_attributes=True)
