@@ -298,14 +298,22 @@ def _apply_migrations() -> None:
             )
         """))
         # Backfill existing patients: assign per-clinic sequential numbers.
+        # Offset by existing max per clinic so new rows never collide with already-assigned ones.
         conn.execute(text("""
-            WITH numbered AS (
-                SELECT patient_id, clinic_id,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY clinic_id ORDER BY created_at, patient_id
-                       ) AS rn
+            WITH clinic_max AS (
+                SELECT clinic_id, COALESCE(MAX(patient_no), 0) AS max_no
                 FROM patients
-                WHERE patient_no IS NULL
+                WHERE patient_no IS NOT NULL
+                GROUP BY clinic_id
+            ),
+            numbered AS (
+                SELECT p.patient_id, p.clinic_id,
+                       COALESCE(cm.max_no, 0) + ROW_NUMBER() OVER (
+                           PARTITION BY p.clinic_id ORDER BY p.created_at, p.patient_id
+                       ) AS rn
+                FROM patients p
+                LEFT JOIN clinic_max cm ON cm.clinic_id = p.clinic_id
+                WHERE p.patient_no IS NULL
             )
             UPDATE patients p
             SET patient_no = n.rn
@@ -360,10 +368,14 @@ def _apply_migrations() -> None:
         # ── Doctor display ID: global sequence on users table ──────────────
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS user_no BIGINT"))
         conn.execute(text("CREATE SEQUENCE IF NOT EXISTS user_no_seq START WITH 1"))
-        # Backfill existing users.
+        # Backfill existing users. Offset by current max so new rows never collide.
         conn.execute(text("""
-            WITH numbered AS (
+            WITH current_max AS (
+                SELECT COALESCE(MAX(user_no), 0) AS max_no FROM users WHERE user_no IS NOT NULL
+            ),
+            numbered AS (
                 SELECT user_id,
+                       (SELECT max_no FROM current_max) +
                        ROW_NUMBER() OVER (ORDER BY created_at, user_id) AS rn
                 FROM users WHERE user_no IS NULL
             )
