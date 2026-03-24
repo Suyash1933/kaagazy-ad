@@ -174,7 +174,7 @@ const DiagnosisComplete: React.FC = () => {
               </button>
 
               <button
-                onClick={() => navigate("/90sdiagnosis")}
+                onClick={() => navigate("/patients")}
                 className={`w-full flex items-center justify-center gap-2 px-5 py-3 rounded-xl ${BLUE_GRADIENT} text-white font-semibold text-sm shadow-md hover:opacity-90 transition-opacity`}
               >
                 Start Next Consultation
