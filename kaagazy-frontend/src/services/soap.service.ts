@@ -61,6 +61,8 @@ export interface SoapNoteResponse extends SoapNotePayload {
 
 export interface UserInfo {
   user_id: string;
+  user_no?: number;
+  display_id?: string;
   first_name: string;
   last_name: string;
   role: string;

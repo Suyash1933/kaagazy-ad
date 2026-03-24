@@ -304,7 +304,10 @@ const ContinueDiagnosis: React.FC = () => {
                     placeholder={loading ? "Loading…" : "Dr. Name"}
                     className="text-lg font-bold text-slate-800 bg-transparent border-b border-dashed border-slate-300 focus:border-sky-400 focus:outline-none w-full pb-0.5"
                   />
-                  <p className="text-sm text-slate-500">{doctor?.role ?? "—"}</p>
+                  <p className="text-sm text-slate-500">
+                    {doctor?.role ?? "—"}
+                    {doctor?.display_id && <span className="ml-2 text-slate-400 font-mono text-xs">{doctor.display_id}</span>}
+                  </p>
                 </div>
               </div>
 
