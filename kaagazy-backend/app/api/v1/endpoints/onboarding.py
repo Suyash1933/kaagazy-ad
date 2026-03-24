@@ -48,7 +48,8 @@ def set_role(
     """
     # Role is frozen once a clinic has been created.
     user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db, current_user.user_id, current_user.email, current_user.role,
+        current_user.first_name, current_user.last_name
     )
     if user.clinic_id is not None:
         raise HTTPException(
@@ -148,7 +149,8 @@ def get_onboarding_status(
     """
     try:
         user = user_service.get_or_create_user(
-            db, current_user.user_id, current_user.email, current_user.role
+            db, current_user.user_id, current_user.email, current_user.role,
+        current_user.first_name, current_user.last_name
         )
         onboarding_status = clinic_service.resolve_onboarding_status(db, user)
     except SQLAlchemyError as exc:
@@ -185,7 +187,8 @@ def save_profile(
     """Save user profile details (name, role, phone)."""
     try:
         user = user_service.get_or_create_user(
-            db, current_user.user_id, current_user.email, current_user.role
+            db, current_user.user_id, current_user.email, current_user.role,
+        current_user.first_name, current_user.last_name
         )
         user_service.update_profile(db, user, profile_in)
     except SQLAlchemyError as exc:
@@ -238,7 +241,8 @@ def save_clinic(
     Returns 409 if the user already owns a clinic.
     """
     user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db, current_user.user_id, current_user.email, current_user.role,
+        current_user.first_name, current_user.last_name
     )
     clinic = clinic_service.create_clinic(db, clinic_in, created_by=current_user.user_id)
     write_audit_log(
@@ -263,7 +267,8 @@ def update_clinic(
     Not allowed once onboarding is completed.
     """
     user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db, current_user.user_id, current_user.email, current_user.role,
+        current_user.first_name, current_user.last_name
     )
     current_status = clinic_service.resolve_onboarding_status(db, user)
     if current_status == OnboardingStatus.COMPLETED:
@@ -335,7 +340,8 @@ def upload_documents(
     Advances clinic onboarding_status: DOCUMENTS_PENDING -> EMAIL_VERIFICATION_PENDING.
     """
     user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db, current_user.user_id, current_user.email, current_user.role,
+        current_user.first_name, current_user.last_name
     )
 
     if not user.clinic_id:
@@ -414,7 +420,8 @@ def verify_email(
     Advances clinic onboarding_status: EMAIL_VERIFICATION_PENDING -> COMPLETED.
     """
     user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db, current_user.user_id, current_user.email, current_user.role,
+        current_user.first_name, current_user.last_name
     )
 
     if not user.clinic_id:

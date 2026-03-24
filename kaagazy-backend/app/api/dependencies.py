@@ -22,6 +22,8 @@ class CurrentUser:
     email: str
     role: str = ""
     clinic_id: Optional[UUID] = None
+    first_name: str = ""
+    last_name: str = ""
 
 
 async def get_current_user(
@@ -54,7 +56,7 @@ async def get_current_user(
     if not credentials:
         raise HTTPException(status_code=401, detail="Missing authorization header")
 
-    user_id, email, role = verify_cognito_token(credentials.credentials)
+    user_id, email, role, given_name, family_name = verify_cognito_token(credentials.credentials)
     db_user = user_service.get_user(db, user_id)
     set_user_id(str(user_id))
     # DB role is authoritative — JWT custom:role is only present in ID tokens,
@@ -62,9 +64,16 @@ async def get_current_user(
     db_role = ""
     if db_user and db_user.role:
         db_role = getattr(db_user.role, "value", str(db_user.role)) or ""
+    # If the token carries a real name and the DB has a stale placeholder, patch it.
+    if db_user and given_name and db_user.first_name != given_name:
+        db_user.first_name = given_name
+        db_user.last_name = family_name
+        db.commit()
     return CurrentUser(
         user_id=user_id,
         email=email,
         role=db_role or role,
         clinic_id=db_user.clinic_id if db_user else None,
+        first_name=given_name or (db_user.first_name if db_user else ""),
+        last_name=family_name or (db_user.last_name if db_user else ""),
     )
