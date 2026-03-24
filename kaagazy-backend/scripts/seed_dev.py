@@ -14,8 +14,10 @@ Creates:
 Usage:
     cd kaagazy-backend
     python scripts/seed_dev.py
+    python scripts/seed_dev.py --clinic-id <uuid> --doctor-id <uuid>
 """
 
+import argparse
 import sys
 import os
 import random
@@ -56,18 +58,21 @@ from app.modules.prescription.models import DrugMaster, Prescription, Medication
 from app.modules.prescription.schemas import PrescriptionStatus
 
 # ── Fixed IDs (must match frontend constants.ts) ──────────────────────────────
-CLINIC_ID   = UUID("22222222-2222-2222-2222-222222222222")
-DOCTOR_ID   = UUID("11111111-1111-1111-1111-111111111111")
-PATIENT_ID  = UUID("44444444-4444-4444-4444-444444444444")
+DEFAULT_CLINIC_ID  = UUID("22222222-2222-2222-2222-222222222222")
+DEFAULT_DOCTOR_ID  = UUID("11111111-1111-1111-1111-111111111111")
+DEFAULT_PATIENT_ID = UUID("44444444-4444-4444-4444-444444444444")
 
 
 def jitter(base: float, spread: float, decimals: int = 1) -> float:
     return round(base + (random.random() - 0.5) * spread, decimals)
 
 
-def seed() -> None:
+def seed(clinic_id: UUID, doctor_id: UUID, patient_id: UUID) -> None:
     Base.metadata.create_all(bind=engine)
     print("✓ Schema ready\n")
+    CLINIC_ID  = clinic_id
+    DOCTOR_ID  = doctor_id
+    PATIENT_ID = patient_id
 
     db = SessionLocal()
     try:
@@ -121,12 +126,14 @@ def seed() -> None:
             select(PatientContact).where(PatientContact.patient_id == PATIENT_ID)
         ).scalars().first()
         if not has_contact:
+            # Derive a unique aadhar from the last 12 hex digits of patient_id
+            aadhar = str(PATIENT_ID).replace("-", "")[-12:]
             db.add(PatientContact(
                 patient_id=PATIENT_ID,
                 contact_number="+919876543210",
                 alternate_contact_number="+919876500000",
                 email="rajesh.kumar@example.com",
-                aadhar_number="987654321012",
+                aadhar_number=aadhar,
             ))
             db.commit()
             print("✓ Patient contact seeded")
@@ -471,4 +478,13 @@ def seed() -> None:
 
 
 if __name__ == "__main__":
-    seed()
+    parser = argparse.ArgumentParser(description="Seed dev DB with demo data.")
+    parser.add_argument("--clinic-id",  default=str(DEFAULT_CLINIC_ID),  help="Target clinic UUID")
+    parser.add_argument("--doctor-id",  default=str(DEFAULT_DOCTOR_ID),  help="Target doctor UUID")
+    parser.add_argument("--patient-id", default=str(DEFAULT_PATIENT_ID), help="Patient UUID to create")
+    args = parser.parse_args()
+    seed(
+        clinic_id=UUID(args.clinic_id),
+        doctor_id=UUID(args.doctor_id),
+        patient_id=UUID(args.patient_id),
+    )
