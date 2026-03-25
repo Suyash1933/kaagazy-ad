@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { toast } from "react-toastify";
 import { validatePatientCreate, getFirstValidationError, type PatientCreateFormInput } from "../../schemas/patient.schema";
 import { PatientAPI, PatientApiError } from "../../services/patient.service";
@@ -21,6 +21,50 @@ const COUNTRY_CODES = [
   { dial: "+94",  name: "Sri Lanka"      },
   { dial: "+977", name: "Nepal"          },
 ];
+
+const DialSelect: React.FC<{ value: string; onChange: (v: string) => void }> = ({ value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative flex-shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="h-11 flex items-center gap-1 pl-3 pr-2 text-xs font-semibold text-slate-700 bg-slate-50 border-r border-slate-200 whitespace-nowrap hover:bg-slate-100 transition-colors"
+      >
+        {value}
+        <svg className="w-3 h-3 text-slate-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-lg py-1 min-w-[160px] max-h-56 overflow-y-auto">
+          {COUNTRY_CODES.map((c, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => { onChange(c.dial); setOpen(false); }}
+              className={`w-full text-left px-3 py-1.5 text-xs hover:bg-slate-50 transition-colors flex items-center justify-between gap-3 ${c.dial === value ? "text-cyan-600 font-semibold" : "text-slate-700"}`}
+            >
+              <span>{c.name}</span>
+              <span className="font-mono text-slate-400">{c.dial}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface AddPatientModalProps {
   isOpen: boolean;
@@ -302,16 +346,8 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">
                   Mobile Number <span className="text-red-500">*</span>
                 </label>
-                <div className="flex h-11 rounded-xl border border-slate-200 bg-white overflow-hidden focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-400 transition-colors">
-                  <select
-                    value={dialCode}
-                    onChange={e => setDialCode(e.target.value)}
-                    className="h-full pl-3 pr-1 text-xs font-semibold text-slate-600 bg-slate-50 border-r border-slate-200 outline-none cursor-pointer"
-                  >
-                    {COUNTRY_CODES.map((c, i) => (
-                      <option key={i} value={c.dial}>{c.dial} {c.name}</option>
-                    ))}
-                  </select>
+                <div className="flex rounded-xl border border-slate-200 bg-white overflow-visible focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-400 transition-colors">
+                  <DialSelect value={dialCode} onChange={setDialCode} />
                   <input
                     type="tel"
                     name="contact_number"
@@ -320,7 +356,7 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                     onChange={handleChange}
                     maxLength={10}
                     required
-                    className="flex-1 min-w-0 px-3 text-sm text-slate-700 placeholder-slate-400 outline-none bg-transparent"
+                    className="flex-1 min-w-0 h-11 px-3 text-sm text-slate-700 placeholder-slate-400 outline-none bg-transparent rounded-r-xl"
                   />
                 </div>
               </div>
@@ -328,16 +364,8 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">
                   Alternate Mobile
                 </label>
-                <div className="flex h-11 rounded-xl border border-slate-200 bg-white overflow-hidden focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-400 transition-colors">
-                  <select
-                    value={altDialCode}
-                    onChange={e => setAltDialCode(e.target.value)}
-                    className="h-full pl-3 pr-1 text-xs font-semibold text-slate-600 bg-slate-50 border-r border-slate-200 outline-none cursor-pointer"
-                  >
-                    {COUNTRY_CODES.map((c, i) => (
-                      <option key={i} value={c.dial}>{c.dial} {c.name}</option>
-                    ))}
-                  </select>
+                <div className="flex rounded-xl border border-slate-200 bg-white overflow-visible focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-400 transition-colors">
+                  <DialSelect value={altDialCode} onChange={setAltDialCode} />
                   <input
                     type="tel"
                     name="alternate_contact_number"
@@ -345,7 +373,7 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                     value={formData.alternate_contact_number}
                     onChange={handleChange}
                     maxLength={10}
-                    className="flex-1 min-w-0 px-3 text-sm text-slate-700 placeholder-slate-400 outline-none bg-transparent"
+                    className="flex-1 min-w-0 h-11 px-3 text-sm text-slate-700 placeholder-slate-400 outline-none bg-transparent rounded-r-xl"
                   />
                 </div>
               </div>
