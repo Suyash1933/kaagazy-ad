@@ -283,10 +283,10 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                   Mobile Number <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-                    </svg>
+                  {/* Country prefix badge */}
+                  <div className="absolute left-0 top-0 bottom-0 flex items-center pl-3 gap-1 pr-2 border-r border-slate-200 pointer-events-none">
+                    <span className="text-base leading-none">🇮🇳</span>
+                    <span className="text-xs font-semibold text-slate-500">IN</span>
                   </div>
                   <input
                     type="tel"
@@ -296,7 +296,7 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                     onChange={handleChange}
                     maxLength={10}
                     required
-                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 placeholder-slate-400 outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors"
+                    className="w-full h-11 pl-[64px] pr-4 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 placeholder-slate-400 outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors"
                   />
                 </div>
               </div>
@@ -305,10 +305,10 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                   Alternate Mobile
                 </label>
                 <div className="relative">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-                    </svg>
+                  {/* Country prefix badge */}
+                  <div className="absolute left-0 top-0 bottom-0 flex items-center pl-3 gap-1 pr-2 border-r border-slate-200 pointer-events-none">
+                    <span className="text-base leading-none">🇮🇳</span>
+                    <span className="text-xs font-semibold text-slate-500">IN</span>
                   </div>
                   <input
                     type="tel"
@@ -317,7 +317,7 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                     value={formData.alternate_contact_number}
                     onChange={handleChange}
                     maxLength={10}
-                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 placeholder-slate-400 outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors"
+                    className="w-full h-11 pl-[64px] pr-4 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 placeholder-slate-400 outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors"
                   />
                 </div>
               </div>

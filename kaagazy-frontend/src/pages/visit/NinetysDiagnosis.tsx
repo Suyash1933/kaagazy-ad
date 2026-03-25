@@ -368,6 +368,18 @@ const STATUS_STYLE: Record<VitalEntry["status"], string> = {
   low:    "text-amber-600 bg-amber-50 border-amber-200",
 };
 
+const VITAL_RANGES: Record<string, string> = {
+  "Heart Rate":     "Low < 60 bpm · Normal 60–100 · High > 100",
+  "Temperature":    "Low < 36 °C · Normal 36–37.5 · High > 37.5",
+  "Blood Pressure": "Low < 90/60 mmHg · Normal 90/60–140/90 · High > 140/90",
+  "SpO2":           "Low < 94% · Normal ≥ 94%",
+  "Respiration":    "Low < 12 /min · Normal 12–20 · High > 20",
+  "Height":         "No threshold — reference only",
+  "Weight":         "No threshold — reference only",
+  "BMI":            "Low < 18.5 · Normal 18.5–30 · High > 30 kg/m²",
+  "Blood Sugar":    "Low < 70 mg/dL · Normal 70–140 · High > 140",
+};
+
 // ─── Vitals Overview panel ────────────────────────────────────────────────────
 interface VitalsOverviewProps {
   vitals: VitalEntry[];
@@ -448,10 +460,22 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ vitals, onUpdate }) => 
             )}
           </div>
 
-          {/* Status badge */}
-          <span className={`text-xs font-medium border rounded-full px-2.5 py-0.5 flex-shrink-0 ${STATUS_STYLE[v.status]}`}>
-            {v.status}
-          </span>
+          {/* Status badge with range tooltip */}
+          <div className="relative flex-shrink-0 group">
+            <span className={`text-xs font-medium border rounded-full px-2.5 py-0.5 cursor-default ${STATUS_STYLE[v.status]}`}>
+              {v.status}
+            </span>
+            {VITAL_RANGES[v.label] && (
+              <div className="absolute bottom-full right-0 mb-2 z-10 hidden group-hover:block">
+                <div className="bg-slate-800 text-white text-[11px] leading-snug rounded-xl px-3 py-2 shadow-xl whitespace-nowrap max-w-[220px]">
+                  <p className="font-semibold text-slate-200 mb-0.5">{v.label} Range</p>
+                  <p className="text-slate-300">{VITAL_RANGES[v.label]}</p>
+                  {/* Arrow */}
+                  <div className="absolute top-full right-3 w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-slate-800" />
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       ))}
     </div>
