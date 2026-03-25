@@ -1,25 +1,25 @@
-"""
-Central constants for the Kaagazy EMR backend.
-Add module-specific sections below as the codebase grows.
-"""
+"""Central constants for the Kaagazy EMR backend."""
 
 from uuid import UUID
 
 # ── Authorization ─────────────────────────────────────────────────────────────
 
-# 403 detail string used by all clinic-ownership checks.
 ACCESS_DENIED_DETAIL = "Access denied"
 
-# ── Auth / Dependencies ───────────────────────────────────────────────────────
+# ── Mock identity (AUTH_ENABLED=False only) ───────────────────────────────────
 
-# Fixed mock identity used when AUTH_ENABLED=False (dev/test only).
-# A predictable UUID is required so DB foreign-key constraints pass in tests.
 MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 MOCK_EMAIL = "mock@test.com"
 MOCK_ROLE = "Doctor"
 
-# Environments where AUTH_ENABLED=False is permitted (enforced at startup too).
+# Environments where AUTH_ENABLED=False is permitted (enforced at startup).
 AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
+
+# ── User roles ────────────────────────────────────────────────────────────────
+
+ROLE_DOCTOR = "Doctor"
+ROLE_ADMIN = "Admin"
+ROLE_RECEPTIONIST = "Receptionist"
 
 # ── API Routes ────────────────────────────────────────────────────────────────
 
@@ -29,7 +29,7 @@ ALLERGY_ROUTE = "/patients/{patient_id}/allergies"
 ALLERGY_DETAIL_ROUTE = "/patients/{patient_id}/allergies/{allergy_id}"
 DRUG_CHECK_ROUTE = "/patients/{patient_id}/allergies/check-drug"
 
-# ── HTTP / Exception Codes ────────────────────────────────────────────────────
+# ── HTTP / Exception codes ────────────────────────────────────────────────────
 
 HTTP_STATUS_TO_CODE = {
     400: "BAD_REQUEST",
@@ -48,14 +48,20 @@ INTERNAL_SERVER_ERROR_CODE = "INTERNAL_SERVER_ERROR"
 S3_PUT_OPERATION = "put_object"
 CLINIC_PATH_PREFIX = "clinics"
 DUMMY_PATH_PREFIX = "dummy"
+PRESIGNED_URL_EXPIRY_SECONDS = 900  # 15 minutes
 
-# Domain-level document field names shared between storage and onboarding.
-# StorageService uses these as S3 key prefixes; onboarding.py validates uploaded
-# keys against this list. DOC_NAMES (the actual S3 filename segments) lives in
-# storage.py because it is an internal implementation detail of StorageService.
+# Domain-level document field names shared between StorageService and onboarding.
+# StorageService uses these as S3 key prefixes; onboarding validates uploaded
+# keys against this list.
 DOC_FIELDS = [
     "doc_aadhar",
     "doc_medical_registration",
     "doc_medical_degree",
     "doc_experience",
 ]
+
+# ── Test fixtures ─────────────────────────────────────────────────────────────
+
+# Stable UUIDs used as FK seed data in tests.
+TEST_CLINIC_A_ID = UUID("22222222-2222-2222-2222-222222222222")
+TEST_CLINIC_B_ID = UUID("33333333-3333-3333-3333-333333333333")

@@ -1,22 +1,22 @@
-from uuid import UUID
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from uuid import UUID
 
 from app.core.auth import verify_cognito_token
 from app.core.config import settings
+from app.core.constants import MOCK_USER_ID
 from app.core.logging_context import set_user_id
 
 security = HTTPBearer(auto_error=False)
-
-MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> UUID:
-    """
-    Authenticate the request by verifying the Cognito JWT Bearer token.
-    When AUTH_ENABLED is False, returns a mock UUID for development.
+    """Verify the Cognito JWT Bearer token and return the user UUID.
+
+    When AUTH_ENABLED is False (local/development/test only), returns the
+    shared mock UUID defined in constants.
     """
     if not settings.AUTH_ENABLED:
         user_id = MOCK_USER_ID
@@ -27,3 +27,4 @@ async def get_current_user(
 
     set_user_id(str(user_id))
     return user_id
+

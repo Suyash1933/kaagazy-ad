@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
 from app.core.compliance_audit import write_compliance_log
+from app.core.constants import ROLE_DOCTOR
 from app.core.logging_context import get_ip_address
 from app.modules.visit import repository
 from app.modules.visit.models import Visit, Vitals
@@ -26,7 +27,6 @@ from app.modules.visit.schemas import (
     VisitResponse,
     VisitStatus,
     VisitSummaryResponse,
-    VisitType,
     VisitWithVitalsCreate,
     VisitWithVitalsResponse,
     VitalsInlineCreate,
@@ -189,41 +189,56 @@ def _check_clinical_warnings(vitals: Vitals) -> list[ClinicalWarning]:
 
     sys = vitals.blood_pressure_systolic
     if sys is not None:
-        if sys >= 180:        warn("blood_pressure_systolic", sys, "Hypertensive crisis: systolic ≥ 180 mmHg", "critical")
-        elif sys >= 140:      warn("blood_pressure_systolic", sys, "Stage 2 hypertension: systolic 140–179 mmHg", "warning")
-        elif sys < 90:        warn("blood_pressure_systolic", sys, "Hypotension: systolic < 90 mmHg", "warning")
+        if sys >= 180:
+            warn("blood_pressure_systolic", sys, "Hypertensive crisis: systolic ≥ 180 mmHg", "critical")
+        elif sys >= 140:
+            warn("blood_pressure_systolic", sys, "Stage 2 hypertension: systolic 140–179 mmHg", "warning")
+        elif sys < 90:
+            warn("blood_pressure_systolic", sys, "Hypotension: systolic < 90 mmHg", "warning")
 
     dia = vitals.blood_pressure_diastolic
     if dia is not None:
-        if dia >= 120:        warn("blood_pressure_diastolic", dia, "Hypertensive crisis: diastolic ≥ 120 mmHg", "critical")
-        elif dia >= 90:       warn("blood_pressure_diastolic", dia, "Elevated diastolic ≥ 90 mmHg", "warning")
-        elif dia < 60:        warn("blood_pressure_diastolic", dia, "Hypotension: diastolic < 60 mmHg", "warning")
+        if dia >= 120:
+            warn("blood_pressure_diastolic", dia, "Hypertensive crisis: diastolic ≥ 120 mmHg", "critical")
+        elif dia >= 90:
+            warn("blood_pressure_diastolic", dia, "Elevated diastolic ≥ 90 mmHg", "warning")
+        elif dia < 60:
+            warn("blood_pressure_diastolic", dia, "Hypotension: diastolic < 60 mmHg", "warning")
 
     hr = vitals.heart_rate
     if hr is not None:
-        if hr > 120:          warn("heart_rate", hr, "Tachycardia: HR > 120 bpm", "warning")
-        elif hr < 50:         warn("heart_rate", hr, "Bradycardia: HR < 50 bpm", "warning")
+        if hr > 120:
+            warn("heart_rate", hr, "Tachycardia: HR > 120 bpm", "warning")
+        elif hr < 50:
+            warn("heart_rate", hr, "Bradycardia: HR < 50 bpm", "warning")
 
     temp = vitals.temperature
     if temp is not None:
         t = float(temp)
-        # Normalize to Celsius for threshold comparison
         t_c = (t - 32) * 5 / 9 if vitals.temperature_unit == TemperatureUnit.FAHRENHEIT else t
-        if t_c >= 39.5:       warn("temperature", t, "High fever: ≥ 39.5 °C", "critical")
-        elif t_c >= 38.0:     warn("temperature", t, "Fever: 38.0–39.4 °C", "warning")
-        elif t_c < 36.0:      warn("temperature", t, "Hypothermia: < 36.0 °C", "warning")
+        if t_c >= 39.5:
+            warn("temperature", t, "High fever: ≥ 39.5 °C", "critical")
+        elif t_c >= 38.0:
+            warn("temperature", t, "Fever: 38.0–39.4 °C", "warning")
+        elif t_c < 36.0:
+            warn("temperature", t, "Hypothermia: < 36.0 °C", "warning")
 
     spo2 = vitals.oxygen_saturation
     if spo2 is not None:
-        if spo2 < 90:         warn("oxygen_saturation", spo2, "Severe hypoxemia: SpO2 < 90%", "critical")
-        elif spo2 < 95:       warn("oxygen_saturation", spo2, "Mild-moderate hypoxemia: SpO2 90–94%", "warning")
+        if spo2 < 90:
+            warn("oxygen_saturation", spo2, "Severe hypoxemia: SpO2 < 90%", "critical")
+        elif spo2 < 95:
+            warn("oxygen_saturation", spo2, "Mild-moderate hypoxemia: SpO2 90–94%", "warning")
 
     gluc = vitals.blood_sugar
     if gluc is not None:
         g = float(gluc)
-        if g >= 400:          warn("blood_sugar", g, "Severe hyperglycemia: glucose ≥ 400 mg/dL", "critical")
-        elif g >= 250:        warn("blood_sugar", g, "Hyperglycemia: glucose 250–399 mg/dL", "warning")
-        elif g < 70:          warn("blood_sugar", g, "Hypoglycemia: glucose < 70 mg/dL", "warning")
+        if g >= 400:
+            warn("blood_sugar", g, "Severe hyperglycemia: glucose ≥ 400 mg/dL", "critical")
+        elif g >= 250:
+            warn("blood_sugar", g, "Hyperglycemia: glucose 250–399 mg/dL", "warning")
+        elif g < 70:
+            warn("blood_sugar", g, "Hypoglycemia: glucose < 70 mg/dL", "warning")
 
     return W
 
@@ -418,7 +433,7 @@ class VisitService:
         user_role: str,
         user_email: str,
     ) -> VisitResponse:
-        if user_role != "Doctor":
+        if user_role != ROLE_DOCTOR:
             raise HTTPException(
                 status_code=403,
                 detail="Only licensed physicians (role=Doctor) may finalize visits",

@@ -162,7 +162,7 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # ── Step 3b: allergies table ────────────────────────────────────────
+        # ── Allergies table ────────────────────────────────────────────────
         conn.execute(
             text(
                 "ALTER TABLE allergies ALTER COLUMN severity TYPE VARCHAR USING severity::VARCHAR"
@@ -174,8 +174,8 @@ def _apply_migrations() -> None:
             )
         )
 
-        # ── Step 4: Drop now-unused PostgreSQL enum types ───────────────────
-        # Drop old PG enum types (reset DEFAULTs first to remove dependencies).
+        # ── Drop legacy PostgreSQL enum types ──────────────────────────────
+        # Reset DEFAULTs first so the types are not still referenced.
         conn.execute(
             text(
                 "ALTER TABLE clinics ALTER COLUMN onboarding_status SET DEFAULT 'documents_pending'"
@@ -457,9 +457,6 @@ def _apply_concurrent_indexes() -> None:
                     exc_info=True,
                 )
     logger.info("Concurrent index pass complete")
-
-
-_AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}
 
 
 
