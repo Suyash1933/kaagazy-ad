@@ -18,11 +18,9 @@ const calculateAge = (dob: Date): number => {
   return age;
 };
 
-// ============================================================================
-// DATABASE TABLE SCHEMAS - Match exact database structure
-// ============================================================================
+// ── Database Table Schemas ───────────────────────────────────────────────────
 
-// PATIENTS TABLE
+// PATIENTS
 const PatientsSchema = z.object({
   patient_id: z.string().uuid().optional(),
   clinic_id: z.string().uuid().optional(),
@@ -72,7 +70,7 @@ const PatientsSchema = z.object({
   patient_no: z.number().optional(),
 });
 
-// PATIENT_CONTACTS TABLE
+// PATIENT_CONTACTS
 const PatientContactsSchema = z.object({
   contact_id: z.string().uuid().optional(),
   patient_id: z.string().uuid().optional(),
@@ -99,7 +97,7 @@ const PatientContactsSchema = z.object({
   abha_id: z.string().max(50).optional().or(z.string().length(0)),
 });
 
-// PATIENT_ADDRESSES TABLE
+// PATIENT_ADDRESSES
 const PatientAddressesSchema = z.object({
   address_id: z.string().uuid().optional(),
   patient_id: z.string().uuid().optional(),
@@ -113,7 +111,7 @@ const PatientAddressesSchema = z.object({
   pincode: z.string().max(10).optional().or(z.string().length(0)),
 });
 
-// INSURANCE TABLE
+// INSURANCE
 const InsuranceSchema = z.object({
   insurance_id: z.string().uuid().optional(),
   patient_id: z.string().uuid().optional(),
@@ -124,7 +122,7 @@ const InsuranceSchema = z.object({
   coverage_amount: z.number().optional().or(z.string().optional()),
 });
 
-// MEDICAL_PROFILES TABLE
+// MEDICAL_PROFILES
 const MedicalProfilesSchema = z.object({
   medical_profile_id: z.string().uuid().optional(),
   patient_id: z.string().uuid().optional(),
@@ -135,7 +133,7 @@ const MedicalProfilesSchema = z.object({
   lifestyle_options: z.any().optional(), // JSON field
 });
 
-// PATIENT_PREFERENCES TABLE
+// PATIENT_PREFERENCES
 const PatientPreferencesSchema = z.object({
   preference_id: z.string().uuid().optional(),
   patient_id: z.string().uuid().optional(),
@@ -149,7 +147,7 @@ const PatientPreferencesSchema = z.object({
   quiet_hours: z.string().max(50).optional().or(z.string().length(0)),
 });
 
-// EMERGENCY_CONTACTS TABLE
+// EMERGENCY_CONTACTS
 const EmergencyContactsSchema = z.object({
   emergency_contact_id: z.string().uuid().optional(),
   patient_id: z.string().uuid().optional(),
@@ -167,7 +165,7 @@ const EmergencyContactsSchema = z.object({
   pincode: z.string().max(10).optional().or(z.string().length(0)),
 });
 
-// PATIENT_MEDIA TABLE
+// PATIENT_MEDIA
 const PatientMediaSchema = z.object({
   media_id: z.string().uuid().optional(),
   patient_id: z.string().uuid().optional(),
@@ -176,11 +174,9 @@ const PatientMediaSchema = z.object({
 });
 
 
-// ============================================================================
-// COMBINED SCHEMAS FOR API OPERATIONS
-// ============================================================================
+// ── Combined Form / API Schemas ──────────────────────────────────────────────
 
-// Complete patient record from API (GET /patients/:id)
+// Complete record (GET /patients/:id)
 export const PatientDbSchema = z.object({
   // Core patient fields from patients table
   ...PatientsSchema.shape,
@@ -260,9 +256,7 @@ export const PatientUpdateSchema = z.object({
 
 export type PatientUpdateInput = z.infer<typeof PatientUpdateSchema>;
 
-// ============================================================================
-// VALIDATION HELPERS
-// ============================================================================
+// ── Validation Helpers ───────────────────────────────────────────────────────
 
 export const validatePatientCreate = (data: unknown) => {
   return PatientCreateFormSchema.safeParse(data);

@@ -30,7 +30,7 @@ async function apiRequest<T>(
     "Content-Type": "application/json",
   };
 
-  // Attach Cognito access token if user is authenticated
+  // Attach Cognito access token when available.
   try {
     const session = await fetchAuthSession();
     const token = session.tokens?.accessToken?.toString();
@@ -38,7 +38,7 @@ async function apiRequest<T>(
       (defaultHeaders as Record<string, string>)["Authorization"] = `Bearer ${token}`;
     }
   } catch {
-    // Not authenticated — proceed without token
+    // Unauthenticated — proceed without token (backend handles AUTH_ENABLED=False)
   }
 
   const config: RequestInit = {
@@ -93,19 +93,16 @@ async function apiRequest<T>(
       );
     }
 
-    // Handle empty responses (204 No Content)
     if (response.status === 204) {
       return null as T;
     }
 
-    // Parse JSON response and unwrap BaseAPIResponse envelope
     const data = await response.json();
     if (data && typeof data === "object" && "success" in data && "data" in data) {
       return data.data as T;
     }
     return data as T;
   } catch (error) {
-    // Re-throw PatientApiError as-is
     if (error instanceof PatientApiError) {
       throw error;
     }
@@ -143,7 +140,6 @@ export async function updatePatient(
   patientId: string,
   updates: Partial<PatientCreateInput>
 ): Promise<PatientDbRecord> {
-  console.log(`Updating patient ${patientId} with data:`, updates);
   return apiRequest<PatientDbRecord>(`/patients/${patientId}`, {
     method: "PATCH",
     body: JSON.stringify(updates),

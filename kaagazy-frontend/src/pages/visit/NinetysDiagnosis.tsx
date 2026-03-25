@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import ReactDOM from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Sidebar from "../../components/Sidebar";
 import PageContainer from "../../components/PageContainer";
 import AllergiesPanel from "../../components/AllergiesPanel";
-import { DEV_DOCTOR_ID, DEV_PATIENT_ID, IS_DEV } from "../../constants";
+import { DEV_DOCTOR_ID, DEV_PATIENT_ID, IS_DEV, VITAL_RANGES } from "../../constants";
 import { DiagnosisAPI, DiagnosisApiError, PatientInfo } from "../../services/diagnosis.service";
 import { enqueue, setupAutoFlush } from "../../services/offline-sync.service";
 import { useOfflineSync } from "../../hooks/useOfflineSync";
@@ -368,18 +369,6 @@ const STATUS_STYLE: Record<VitalEntry["status"], string> = {
   low:    "text-amber-600 bg-amber-50 border-amber-200",
 };
 
-const VITAL_RANGES: Record<string, string> = {
-  "Heart Rate":     "Low < 60 bpm · Normal 60–100 · High > 100",
-  "Temperature":    "Low < 36 °C · Normal 36–37.5 · High > 37.5",
-  "Blood Pressure": "Low < 90/60 mmHg · Normal 90/60–140/90 · High > 140/90",
-  "SpO2":           "Low < 94% · Normal ≥ 94%",
-  "Respiration":    "Low < 12 /min · Normal 12–20 · High > 20",
-  "Height":         "No threshold — reference only",
-  "Weight":         "No threshold — reference only",
-  "BMI":            "Low < 18.5 · Normal 18.5–30 · High > 30 kg/m²",
-  "Blood Sugar":    "Low < 70 mg/dL · Normal 70–140 · High > 140",
-};
-
 // ─── Vitals Overview panel ────────────────────────────────────────────────────
 interface VitalsOverviewProps {
   vitals: VitalEntry[];
@@ -388,6 +377,16 @@ interface VitalsOverviewProps {
 const VitalsOverview: React.FC<VitalsOverviewProps> = ({ vitals, onUpdate }) => {
   const hasAnyValue = vitals.some(v => v.value.trim() !== "");
   const allNormal   = vitals.every(v => v.status === "normal");
+
+  const [tooltip, setTooltip] = useState<{ label: string; rect: DOMRect } | null>(null);
+
+  const showTooltip = (label: string, e: React.MouseEvent<HTMLSpanElement>) => {
+    if (!VITAL_RANGES[label]) return;
+    setTooltip({ label, rect: e.currentTarget.getBoundingClientRect() });
+  };
+  const hideTooltip = () => setTooltip(null);
+
+  const TOOLTIP_W = 176; // w-44 = 11rem = 176px
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 pt-4 pb-2">
@@ -460,24 +459,52 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ vitals, onUpdate }) => 
             )}
           </div>
 
-          {/* Status badge with range tooltip */}
-          <div className="relative flex-shrink-0 group">
-            <span className={`text-xs font-medium border rounded-full px-2.5 py-0.5 cursor-default ${STATUS_STYLE[v.status]}`}>
+          {/* Status badge — hover triggers portal tooltip */}
+          <div className="flex-shrink-0">
+            <span
+              className={`text-xs font-medium border rounded-full px-2.5 py-0.5 cursor-default ${STATUS_STYLE[v.status]}`}
+              onMouseEnter={e => showTooltip(v.label, e)}
+              onMouseLeave={hideTooltip}
+            >
               {v.status}
             </span>
-            {VITAL_RANGES[v.label] && (
-              <div className="absolute bottom-full right-0 mb-2 z-10 hidden group-hover:block">
-                <div className="bg-slate-800 text-white text-[11px] leading-snug rounded-xl px-3 py-2 shadow-xl whitespace-nowrap max-w-[220px]">
-                  <p className="font-semibold text-slate-200 mb-0.5">{v.label} Range</p>
-                  <p className="text-slate-300">{VITAL_RANGES[v.label]}</p>
-                  {/* Arrow */}
-                  <div className="absolute top-full right-3 w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-slate-800" />
-                </div>
-              </div>
-            )}
           </div>
         </div>
       ))}
+
+      {/* Portal tooltip — renders at document.body, escapes all overflow containers */}
+      {tooltip && VITAL_RANGES[tooltip.label] && ReactDOM.createPortal(
+        <div
+          className="pointer-events-none"
+          style={{
+            position: "fixed",
+            top:  tooltip.rect.top - 8,
+            left: Math.min(
+              tooltip.rect.right - TOOLTIP_W,
+              window.innerWidth - TOOLTIP_W - 8,
+            ),
+            transform: "translateY(-100%)",
+            zIndex: 9999,
+          }}
+        >
+          <div className="bg-slate-900 text-white text-[11px] rounded-xl px-3 py-2.5 shadow-2xl border border-slate-700/60" style={{ width: TOOLTIP_W }}>
+            <p className="font-semibold text-slate-100 mb-2">
+              {tooltip.label} <span className="font-normal text-slate-400">({VITAL_RANGES[tooltip.label].unit})</span>
+            </p>
+            <div className="flex flex-col gap-1">
+              {VITAL_RANGES[tooltip.label].rows.map(r => (
+                <div key={r.label} className="flex items-center justify-between gap-3">
+                  <span className={`font-medium ${r.color} w-12`}>{r.label}</span>
+                  <span className="text-slate-300 tabular-nums">{r.value}</span>
+                </div>
+              ))}
+            </div>
+            {/* Arrow */}
+            <div className="absolute top-full right-3 w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-slate-900" />
+          </div>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 };

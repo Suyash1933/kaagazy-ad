@@ -8,7 +8,7 @@
  *   pending → syncing → done | conflict | failed
  */
 
-import { API_BASE_URL } from "../constants";
+import { API_BASE_URL, DEVICE_ID_KEY, OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OFFLINE_STORE_NAME } from "../constants";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -35,18 +35,14 @@ export interface SyncBatchResult {
 
 // ─── IndexedDB helpers ────────────────────────────────────────────────────────
 
-const DB_NAME    = "swasthiq_offline";
-const STORE_NAME = "sync_queue";
-const DB_VERSION = 1;
-
 let _db: IDBDatabase | null = null;
 
 function openDB(): Promise<IDBDatabase> {
   if (_db) return Promise.resolve(_db);
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(OFFLINE_DB_NAME, OFFLINE_DB_VERSION);
     req.onupgradeneeded = () => {
-      const store = req.result.createObjectStore(STORE_NAME, { keyPath: "id" });
+      const store = req.result.createObjectStore(OFFLINE_STORE_NAME, { keyPath: "id" });
       store.createIndex("status", "status", { unique: false });
     };
     req.onsuccess  = () => { _db = req.result; resolve(req.result); };
@@ -60,8 +56,8 @@ function tx(
   fn: (store: IDBObjectStore) => IDBRequest,
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const t     = db.transaction(STORE_NAME, mode);
-    const store = t.objectStore(STORE_NAME);
+    const t     = db.transaction(OFFLINE_STORE_NAME, mode);
+    const store = t.objectStore(OFFLINE_STORE_NAME);
     const req   = fn(store);
     req.onsuccess = () => resolve(req.result);
     req.onerror   = () => reject(req.error);
@@ -71,10 +67,10 @@ function tx(
 // ─── Device ID ───────────────────────────────────────────────────────────────
 
 function getDeviceId(): string {
-  let id = localStorage.getItem("swasthiq_device_id");
+  let id = localStorage.getItem(DEVICE_ID_KEY);
   if (!id) {
     id = crypto.randomUUID();
-    localStorage.setItem("swasthiq_device_id", id);
+    localStorage.setItem(DEVICE_ID_KEY, id);
   }
   return id;
 }
@@ -106,8 +102,8 @@ export async function enqueue(
 export async function getPending(): Promise<SyncQueueItem[]> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const t     = db.transaction(STORE_NAME, "readonly");
-    const store = t.objectStore(STORE_NAME);
+    const t     = db.transaction(OFFLINE_STORE_NAME, "readonly");
+    const store = t.objectStore(OFFLINE_STORE_NAME);
     const idx   = store.index("status");
     const req   = idx.getAll("pending");
     req.onsuccess = () => resolve(req.result as SyncQueueItem[]);
@@ -115,7 +111,7 @@ export async function getPending(): Promise<SyncQueueItem[]> {
   });
 }
 
-/** Return count of pending items (used by UI indicator). */
+/** Return the count of pending items (used by the UI indicator). */
 export async function pendingCount(): Promise<number> {
   const items = await getPending();
   return items.length;
@@ -124,8 +120,8 @@ export async function pendingCount(): Promise<number> {
 async function updateItem(id: string, patch: Partial<SyncQueueItem>): Promise<void> {
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
-    const t     = db.transaction(STORE_NAME, "readwrite");
-    const store = t.objectStore(STORE_NAME);
+    const t     = db.transaction(OFFLINE_STORE_NAME, "readwrite");
+    const store = t.objectStore(OFFLINE_STORE_NAME);
     const getReq = store.get(id);
     getReq.onsuccess = () => {
       const item = getReq.result as SyncQueueItem;
@@ -145,7 +141,6 @@ export async function flush(): Promise<SyncBatchResult> {
 
   const deviceId = getDeviceId();
 
-  // Mark all as "syncing"
   await Promise.all(pending.map(item => updateItem(item.id, { status: "syncing" })));
 
   const operations = pending.map(item => ({
@@ -171,7 +166,7 @@ export async function flush(): Promise<SyncBatchResult> {
     });
 
     if (!res.ok) {
-      // Network error or server down — revert to pending so retry happens later
+      // Server error — revert to pending so the queue retries on next flush.
       await Promise.all(pending.map(item =>
         updateItem(item.id, { status: "pending", retries: item.retries + 1 }),
       ));
@@ -181,14 +176,13 @@ export async function flush(): Promise<SyncBatchResult> {
     const json = await res.json();
     responseData = json.data;
   } catch {
-    // Offline again during flush
+    // Network failure during flush — revert so items are retried.
     await Promise.all(pending.map(item =>
       updateItem(item.id, { status: "pending", retries: item.retries + 1 }),
     ));
     return { synced: 0, conflicts: 0, failed: pending.length };
   }
 
-  // Apply per-operation results
   for (const result of responseData.results) {
     if (result.success) {
       await updateItem(result.client_id, { status: "done" });
@@ -206,7 +200,7 @@ export async function flush(): Promise<SyncBatchResult> {
   };
 }
 
-/** Call once at app startup to auto-flush whenever the browser comes online. */
+/** Register an online event listener that auto-flushes on reconnect. Returns a teardown function. */
 export function setupAutoFlush(onFlush?: (result: SyncBatchResult) => void): () => void {
   const handler = async () => {
     if (!navigator.onLine) return;
@@ -217,7 +211,6 @@ export function setupAutoFlush(onFlush?: (result: SyncBatchResult) => void): () 
   };
 
   window.addEventListener("online", handler);
-  // Also attempt on load if already online and queue has items
   if (navigator.onLine) handler();
 
   return () => window.removeEventListener("online", handler);

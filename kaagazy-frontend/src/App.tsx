@@ -1,4 +1,3 @@
-// src/App.tsx
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
@@ -49,7 +48,6 @@ const App: React.FC = () => {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/auth/role" element={<RoleSelectionPage />} />
 
-          {/* Private routes — RequireAuth enforces authentication and onboarding rules */}
           <Route element={<RequireAuth />}>
             <Route
               path="/onboarding"
@@ -75,7 +73,6 @@ const App: React.FC = () => {
           <Route path="/patients/:id" element={<PatientPage />} />
           <Route path="/vitals/trend" element={<VitalsTrendPage />} />
 
-          {/* Default redirect */}
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>

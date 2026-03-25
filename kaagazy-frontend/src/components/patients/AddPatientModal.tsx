@@ -4,6 +4,24 @@ import { validatePatientCreate, getFirstValidationError, type PatientCreateFormI
 import { PatientAPI, PatientApiError } from "../../services/patient.service";
 import { INDIAN_STATES } from "../../constants/indianStates";
 
+const COUNTRY_CODES = [
+  { dial: "+91",  name: "India"          },
+  { dial: "+1",   name: "United States"  },
+  { dial: "+1",   name: "Canada"         },
+  { dial: "+44",  name: "United Kingdom" },
+  { dial: "+971", name: "UAE"            },
+  { dial: "+65",  name: "Singapore"      },
+  { dial: "+61",  name: "Australia"      },
+  { dial: "+49",  name: "Germany"        },
+  { dial: "+33",  name: "France"         },
+  { dial: "+81",  name: "Japan"          },
+  { dial: "+86",  name: "China"          },
+  { dial: "+92",  name: "Pakistan"       },
+  { dial: "+880", name: "Bangladesh"     },
+  { dial: "+94",  name: "Sri Lanka"      },
+  { dial: "+977", name: "Nepal"          },
+];
+
 interface AddPatientModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -34,6 +52,8 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
   const [formData, setFormData] = useState<PatientCreateFormInput>(initialFormData);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [emailError, setEmailError] = useState<string>("");
+  const [dialCode,     setDialCode]     = useState("+91");
+  const [altDialCode,  setAltDialCode]  = useState("+91");
 
   const validateEmail = (email: string): string => {
     if (!email) return ""; // Optional field, no error if empty
@@ -282,12 +302,16 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">
                   Mobile Number <span className="text-red-500">*</span>
                 </label>
-                <div className="relative">
-                  {/* Country prefix badge */}
-                  <div className="absolute left-0 top-0 bottom-0 flex items-center pl-3 gap-1 pr-2 border-r border-slate-200 pointer-events-none">
-                    <span className="text-base leading-none">🇮🇳</span>
-                    <span className="text-xs font-semibold text-slate-500">IN</span>
-                  </div>
+                <div className="flex h-11 rounded-xl border border-slate-200 bg-white overflow-hidden focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-400 transition-colors">
+                  <select
+                    value={dialCode}
+                    onChange={e => setDialCode(e.target.value)}
+                    className="h-full pl-3 pr-1 text-xs font-semibold text-slate-600 bg-slate-50 border-r border-slate-200 outline-none cursor-pointer"
+                  >
+                    {COUNTRY_CODES.map((c, i) => (
+                      <option key={i} value={c.dial}>{c.dial} {c.name}</option>
+                    ))}
+                  </select>
                   <input
                     type="tel"
                     name="contact_number"
@@ -296,7 +320,7 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                     onChange={handleChange}
                     maxLength={10}
                     required
-                    className="w-full h-11 pl-[64px] pr-4 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 placeholder-slate-400 outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors"
+                    className="flex-1 min-w-0 px-3 text-sm text-slate-700 placeholder-slate-400 outline-none bg-transparent"
                   />
                 </div>
               </div>
@@ -304,12 +328,16 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">
                   Alternate Mobile
                 </label>
-                <div className="relative">
-                  {/* Country prefix badge */}
-                  <div className="absolute left-0 top-0 bottom-0 flex items-center pl-3 gap-1 pr-2 border-r border-slate-200 pointer-events-none">
-                    <span className="text-base leading-none">🇮🇳</span>
-                    <span className="text-xs font-semibold text-slate-500">IN</span>
-                  </div>
+                <div className="flex h-11 rounded-xl border border-slate-200 bg-white overflow-hidden focus-within:border-cyan-400 focus-within:ring-1 focus-within:ring-cyan-400 transition-colors">
+                  <select
+                    value={altDialCode}
+                    onChange={e => setAltDialCode(e.target.value)}
+                    className="h-full pl-3 pr-1 text-xs font-semibold text-slate-600 bg-slate-50 border-r border-slate-200 outline-none cursor-pointer"
+                  >
+                    {COUNTRY_CODES.map((c, i) => (
+                      <option key={i} value={c.dial}>{c.dial} {c.name}</option>
+                    ))}
+                  </select>
                   <input
                     type="tel"
                     name="alternate_contact_number"
@@ -317,7 +345,7 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                     value={formData.alternate_contact_number}
                     onChange={handleChange}
                     maxLength={10}
-                    className="w-full h-11 pl-[64px] pr-4 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 placeholder-slate-400 outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors"
+                    className="flex-1 min-w-0 px-3 text-sm text-slate-700 placeholder-slate-400 outline-none bg-transparent"
                   />
                 </div>
               </div>
