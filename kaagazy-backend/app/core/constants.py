@@ -60,6 +60,13 @@ DOC_FIELDS = [
     "doc_experience",
 ]
 
+# Required subset — experience certificate is optional.
+REQUIRED_DOC_FIELDS = [
+    "doc_aadhar",
+    "doc_medical_registration",
+    "doc_medical_degree",
+]
+
 # ── Test fixtures ─────────────────────────────────────────────────────────────
 
 # Stable UUIDs used as FK seed data in tests.

@@ -12,7 +12,7 @@ from app.core.auth import get_cognito_client
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
-from app.core.constants import DOC_FIELDS
+from app.core.constants import DOC_FIELDS, REQUIRED_DOC_FIELDS
 from app.core.storage import storage_service
 from app.modules.clinic.schemas import (
     ClinicCreate,
@@ -358,7 +358,7 @@ def upload_documents(
         )
 
     if settings.S3_ENABLED:
-        missing = [f for f in DOC_FIELDS if f not in confirm.uploaded_keys]
+        missing = [f for f in REQUIRED_DOC_FIELDS if f not in confirm.uploaded_keys]
         if missing:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
