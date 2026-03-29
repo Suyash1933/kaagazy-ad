@@ -81,6 +81,14 @@ class TestComplianceAuditLogModel:
 class TestWriteComplianceLogSuccess:
     """Each test queries via a fresh session to see the committed rows."""
 
+    @pytest.fixture(autouse=True)
+    def _patch_session(self):
+        """Redirect write_compliance_log to the test DB (not kaagazy_dev)."""
+        import unittest.mock as mock
+        from tests.conftest import TestingSessionLocal as TestSL
+        with mock.patch("app.core.db.SessionLocal", TestSL):
+            yield
+
     def _query_by_user(self, user_id):
         sess = TestingSessionLocal()
         try:

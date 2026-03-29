@@ -27,7 +27,9 @@ def _require_patient_clinic(db: Session, patient_id: UUID, clinic_id: UUID | Non
     if clinic_id is None:
         return  # AUTH_ENABLED=False (dev/test)
     row = db.query(Patient.clinic_id).filter(Patient.patient_id == patient_id).first()
-    if row is None or row.clinic_id != clinic_id:
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    if row.clinic_id != clinic_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL)
 
 

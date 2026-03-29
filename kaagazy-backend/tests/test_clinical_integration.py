@@ -29,7 +29,7 @@ from fastapi.testclient import TestClient
 from app.api.dependencies import CurrentUser, get_current_user
 from app.core.db import get_db
 from app.main import app
-from tests.conftest import MOCK_USER_ID, _create_patient
+from tests.conftest import MOCK_USER_ID, TEST_CLINIC_A_ID, _create_patient
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -41,7 +41,7 @@ def doctor_client(db_session):
     """Test client with role='Doctor'."""
     app.dependency_overrides[get_db] = lambda: (yield db_session)
     app.dependency_overrides[get_current_user] = lambda: CurrentUser(
-        user_id=MOCK_USER_ID, email="doctor@test.com", role="Doctor"
+        user_id=MOCK_USER_ID, email="doctor@test.com", role="Doctor", clinic_id=TEST_CLINIC_A_ID
     )
     with TestClient(app) as c:
         yield c
@@ -53,7 +53,7 @@ def receptionist_client(db_session):
     """Test client with role='Receptionist' — must NOT be able to finalize."""
     app.dependency_overrides[get_db] = lambda: (yield db_session)
     app.dependency_overrides[get_current_user] = lambda: CurrentUser(
-        user_id=MOCK_USER_ID, email="recep@test.com", role="Receptionist"
+        user_id=MOCK_USER_ID, email="recep@test.com", role="Receptionist", clinic_id=TEST_CLINIC_A_ID
     )
     with TestClient(app) as c:
         yield c

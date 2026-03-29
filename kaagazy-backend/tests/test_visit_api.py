@@ -27,7 +27,7 @@ from app.core.db import get_db
 from app.main import app
 from app.modules.visit.models import Visit
 from app.modules.visit.schemas import VisitStatus
-from tests.conftest import MOCK_USER_ID, TestingSessionLocal, _create_patient
+from tests.conftest import MOCK_USER_ID, TestingSessionLocal, _create_patient, TEST_CLINIC_A_ID
 
 
 # ─── Doctor-role client fixture ───────────────────────────────────────────────
@@ -41,7 +41,7 @@ def doctor_client(db_session):
         yield db_session
 
     def _override_doctor():
-        return CurrentUser(user_id=MOCK_USER_ID, email="doctor@test.com", role="Doctor")
+        return CurrentUser(user_id=MOCK_USER_ID, email="doctor@test.com", role="Doctor", clinic_id=TEST_CLINIC_A_ID)
 
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[get_current_user] = _override_doctor

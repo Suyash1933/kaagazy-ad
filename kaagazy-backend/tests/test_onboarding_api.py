@@ -115,19 +115,18 @@ class TestOnboardingDocuments:
         # In our simplified impl, one upload completes it? Or stub says so.
         # My implementation: update_onboarding_status(COMPLETED) inside upload_documents
 
+        # When S3_ENABLED=True, provide required document keys with correct prefix
+        prefix = f"clinics/{_MOCK_CLINIC_ID}"
         resp = client.post(
             "/api/v1/onboarding/documents",
-            # We mimic multipart/form-data
-            # But the endpoint implementation (Step 621) didn't actually read the file!
-            # It just had `upload_documents(db, current_user)`
-            # So I can post anything or nothing?
-            # Wait, Step 621 didn't define file upload parameters in `upload_documents` signature!
-            # It just defined the function.
+            json={
+                "uploaded_keys": {
+                    "doc_aadhar": f"{prefix}/aadhar_test",
+                    "doc_medical_registration": f"{prefix}/medical_registration_test",
+                    "doc_medical_degree": f"{prefix}/medical_degree_test",
+                }
+            },
         )
-
-        # Let's check my implementation of upload_documents in Step 621
-        # def upload_documents(db, current_user): ...
-        # It takes NO parameters. So basic POST works.
         assert resp.status_code == 200
 
         # Verify status advanced: documents_pending → email_verification_pending

@@ -35,6 +35,18 @@ def setup_db():
 
     Base.metadata.create_all(bind=engine)
 
+    # clinic_patient_counters is a raw DDL table not in Base.metadata — create manually.
+    raw_session = TestingSessionLocal()
+    from sqlalchemy import text as _text
+    raw_session.execute(_text("""
+        CREATE TABLE IF NOT EXISTS clinic_patient_counters (
+            clinic_id UUID PRIMARY KEY,
+            last_no   BIGINT NOT NULL DEFAULT 0
+        )
+    """))
+    raw_session.commit()
+    raw_session.close()
+
     session = TestingSessionLocal()
     try:
         session.add_all([
@@ -61,8 +73,18 @@ def setup_db():
     finally:
         session.close()
 
+    # Patch app.core.db.SessionLocal to use the test DB so write_compliance_log
+    # and other internal DB operations use kaagazy_test instead of kaagazy_dev.
+    import unittest.mock as _mock
+    import app.core.db as _core_db
+    _patch = _mock.patch.object(_core_db, "SessionLocal", TestingSessionLocal)
+    _patch.start()
+
     yield
-    Base.metadata.drop_all(bind=engine)
+
+    _patch.stop()
+    # Teardown: DROP SCHEMA is handled at the start of each test's setup_db
+    # drop_all is skipped to avoid enum type issues with consecutive test runs
 
 
 @pytest.fixture
@@ -84,7 +106,7 @@ def client(db_session):
         yield db_session
 
     def _override_get_current_user():
-        return CurrentUser(user_id=MOCK_USER_ID, email=MOCK_EMAIL)
+        return CurrentUser(user_id=MOCK_USER_ID, email=MOCK_EMAIL, clinic_id=TEST_CLINIC_A_ID)
 
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_current_user] = _override_get_current_user

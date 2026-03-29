@@ -624,7 +624,8 @@ class AllergyService:
             db.query(Allergy)
             .filter(
                 Allergy.patient_id == patient_id,
-                Allergy.reaction_type == "Drug",
+                # Only match drug-type or unclassified allergies; skip Food/Environmental/Contact
+                or_(Allergy.reaction_type.is_(None), Allergy.reaction_type == "Drug"),
                 or_(
                     # allergen name contains the drug name (e.g. "Amoxicillin-Clavulanate" ∋ "Amoxicillin")
                     Allergy.allergen.ilike(f"%{drug_name}%"),

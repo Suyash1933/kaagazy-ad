@@ -21,7 +21,7 @@ from app.modules.visit.schemas import (
     VisitWithVitalsCreate,
 )
 from app.modules.visit.service import _format_soap_summary
-from tests.conftest import MOCK_USER_ID, TestingSessionLocal, _create_patient
+from tests.conftest import MOCK_USER_ID, TestingSessionLocal, _create_patient, TEST_CLINIC_A_ID
 
 
 # ─── Doctor client fixture ────────────────────────────────────────────────────
@@ -33,7 +33,7 @@ def dc(db_session):
         yield db_session
 
     def _user():
-        return CurrentUser(user_id=MOCK_USER_ID, email="doc@test.com", role="Doctor")
+        return CurrentUser(user_id=MOCK_USER_ID, email="doc@test.com", role="Doctor", clinic_id=TEST_CLINIC_A_ID)
 
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[get_current_user] = _user

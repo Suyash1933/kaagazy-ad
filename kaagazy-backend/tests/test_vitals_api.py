@@ -18,7 +18,7 @@ from app.api.dependencies import CurrentUser, get_current_user
 from app.core.db import get_db
 from app.main import app
 from app.modules.visit.service import _check_clinical_warnings
-from tests.conftest import MOCK_USER_ID, _create_patient
+from tests.conftest import MOCK_USER_ID, _create_patient, TEST_CLINIC_A_ID
 
 
 # ─── Doctor-role client (needed for visit creation + finalize) ────────────────
@@ -30,7 +30,7 @@ def doctor_client(db_session):
         yield db_session
 
     def _override_doctor():
-        return CurrentUser(user_id=MOCK_USER_ID, email="doctor@test.com", role="Doctor")
+        return CurrentUser(user_id=MOCK_USER_ID, email="doctor@test.com", role="Doctor", clinic_id=TEST_CLINIC_A_ID)
 
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[get_current_user] = _override_doctor
@@ -66,6 +66,7 @@ class FakeVitals:
             "blood_pressure_diastolic": None,
             "heart_rate": None,
             "temperature": None,
+            "temperature_unit": None,
             "oxygen_saturation": None,
             "blood_sugar": None,
         }
