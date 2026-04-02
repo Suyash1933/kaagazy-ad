@@ -1459,7 +1459,7 @@ const NinetysDiagnosis: React.FC = () => {
           </p>
 
           {/* Row 3: AI Scribe + Save Draft + offline indicator */}
-          <div className="flex items-center justify-center gap-2 mb-3 flex-wrap">
+          <div className="flex items-center justify-end gap-2 mb-3 flex-wrap">
             <button onClick={() => setShowScribeModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-purple-200 bg-purple-50 text-purple-600 text-xs font-medium hover:bg-purple-100 transition-colors">
               <IcSparkle />AI Scribe
             </button>
