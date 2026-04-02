@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { OnboardingAPI, DocumentPresignedUrlSet, PresignedUrlEntry } from "../../services/onboarding.service";
 
@@ -10,6 +10,13 @@ type DocumentId = "aadhar" | "medReg" | "medDegree" | "experience";
 
 type UploadStatus = "pending" | "selected" | "uploading" | "uploaded" | "error";
 
+const URL_TO_DOC_ID: Record<string, DocumentId> = {
+  doc_aadhar_url: "aadhar",
+  doc_medical_registration_url: "medReg",
+  doc_medical_degree_url: "medDegree",
+  doc_experience_url: "experience",
+};
+
 interface DocumentMeta {
   id: DocumentId;
   label: string;
@@ -18,7 +25,10 @@ interface DocumentMeta {
 }
 
 interface UploadedFile {
-  file: File;
+  file: File | null;
+  url?: string;
+  s3Key?: string;
+  fileName?: string;
   status: UploadStatus;
   progress: number;
 }
@@ -220,11 +230,19 @@ const DOCUMENT_ICONS: Record<DocumentId, React.FC> = {
 /*  DocumentCard sub‑component                                        */
 /* ------------------------------------------------------------------ */
 
+const DOC_ID_TO_FIELD: Record<DocumentId, string> = {
+  aadhar: "doc_aadhar",
+  medReg: "doc_medical_registration",
+  medDegree: "doc_medical_degree",
+  experience: "doc_experience",
+};
+
 interface DocumentCardProps {
   doc: DocumentMeta;
   uploadedFile: UploadedFile | null;
   onFileSelect: (docId: DocumentId, file: File) => void;
   onRemove: (docId: DocumentId) => void;
+  onView: (docId: DocumentId) => void;
 }
 
 const DocumentCard: React.FC<DocumentCardProps> = ({
@@ -232,6 +250,7 @@ const DocumentCard: React.FC<DocumentCardProps> = ({
   uploadedFile,
   onFileSelect,
   onRemove,
+  onView,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -337,8 +356,22 @@ const DocumentCard: React.FC<DocumentCardProps> = ({
           <div className="w-full sm:w-[200px] rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4 flex items-center gap-2">
             <FileTextIcon className={`w-5 h-5 flex-shrink-0 ${status === "uploaded" ? "text-green-500" : "text-slate-400"}`} />
             <span className="text-xs text-slate-600 truncate flex-1">
-              {uploadedFile.file.name}
+              {uploadedFile.file?.name ?? uploadedFile.fileName ?? "Uploaded file"}
             </span>
+            {uploadedFile.url && (
+              <button
+                type="button"
+                onClick={() => onView(doc.id)}
+                className="text-slate-400 hover:text-blue-500 flex-shrink-0"
+                title="View file"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" />
+                  <polyline points="15 3 21 3 21 9" />
+                  <line x1="10" y1="14" x2="21" y2="3" />
+                </svg>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onRemove(doc.id)}
@@ -419,6 +452,30 @@ const DocumentUploadPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    OnboardingAPI.listDocuments()
+      .then((data) => {
+        const initial: Record<string, UploadedFile> = {};
+        for (const [field, url] of Object.entries(data) as [string, string | null][]) {
+          const docId = URL_TO_DOC_ID[field];
+          if (docId && url) {
+            let s3Key: string | undefined;
+            try { s3Key = new URL(url).pathname.slice(1); } catch { /* keep undefined */ }
+            initial[docId] = {
+              file: null,
+              url,
+              s3Key,
+              fileName: DOCUMENTS.find((d) => d.id === docId)?.label,
+              status: "uploaded",
+              progress: 100,
+            };
+          }
+        }
+        if (Object.keys(initial).length > 0) setFiles(initial);
+      })
+      .catch(() => { /* no docs yet — start fresh */ });
+  }, []);
+
   /* Derived counts — "selected" counts the same as "uploaded" for readiness */
   const uploadedCount = Object.values(files).filter(
     (f) => f.status === "uploaded" || f.status === "selected"
@@ -461,9 +518,19 @@ const DocumentUploadPage: React.FC = () => {
     });
   }, []);
 
+  const handleView = useCallback(async (docId: DocumentId) => {
+    const docField = DOC_ID_TO_FIELD[docId];
+    try {
+      const { view_url } = await OnboardingAPI.getDocumentViewUrl(docField);
+      window.open(view_url, "_blank", "noopener,noreferrer");
+    } catch {
+      setError("Could not load document for viewing. Please try again.");
+    }
+  }, []);
+
   const handleSaveDraft = () => {
     const draft = Object.entries(files).reduce(
-      (acc, [id, f]) => ({ ...acc, [id]: f.file.name }),
+      (acc, [id, f]) => ({ ...acc, [id]: f.file?.name ?? f.fileName ?? id }),
       {}
     );
     localStorage.setItem("kaagazy_doc_draft", JSON.stringify(draft));
@@ -496,26 +563,36 @@ const DocumentUploadPage: React.FC = () => {
         await Promise.all(
           (Object.entries(files) as [DocumentId, UploadedFile][]).map(async ([docId, f]) => {
             const fieldName = DOC_FIELD_MAP[docId];
-            const entry = urlSet[fieldName] as PresignedUrlEntry;
-            if (!entry?.upload_url) return;
 
-            setFiles((prev) => ({
-              ...prev,
-              [docId]: { ...prev[docId], status: "uploading", progress: 0 },
-            }));
+            // Already uploaded to S3 — reuse the existing key, no re-upload needed
+            if (f.status === "uploaded" && f.s3Key) {
+              uploadedKeys[fieldName as string] = f.s3Key;
+              return;
+            }
 
-            await uploadToS3(entry.upload_url, f.file, (p) =>
+            // New file selected — upload to S3
+            if (f.status === "selected" && f.file) {
+              const entry = urlSet[fieldName] as PresignedUrlEntry;
+              if (!entry?.upload_url) return;
+
               setFiles((prev) => ({
                 ...prev,
-                [docId]: { ...prev[docId], progress: p },
-              }))
-            );
+                [docId]: { ...prev[docId], status: "uploading", progress: 0 },
+              }));
 
-            setFiles((prev) => ({
-              ...prev,
-              [docId]: { ...prev[docId], status: "uploaded", progress: 100 },
-            }));
-            uploadedKeys[fieldName as string] = entry.s3_key;
+              await uploadToS3(entry.upload_url, f.file, (p) =>
+                setFiles((prev) => ({
+                  ...prev,
+                  [docId]: { ...prev[docId], progress: p },
+                }))
+              );
+
+              setFiles((prev) => ({
+                ...prev,
+                [docId]: { ...prev[docId], status: "uploaded", progress: 100 },
+              }));
+              uploadedKeys[fieldName as string] = entry.s3_key;
+            }
           })
         );
       }
@@ -631,6 +708,7 @@ const DocumentUploadPage: React.FC = () => {
                 uploadedFile={files[doc.id] ?? null}
                 onFileSelect={handleFileSelect}
                 onRemove={handleRemove}
+                onView={handleView}
               />
             ))}
           </div>

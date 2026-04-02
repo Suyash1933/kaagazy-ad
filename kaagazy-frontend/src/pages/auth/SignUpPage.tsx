@@ -9,7 +9,8 @@ const SignUpPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [step, setStep] = useState<Step>("form");
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -20,13 +21,11 @@ const SignUpPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
-    const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async () => {
     try {
       setError(null);
       await signInWithRedirect({ provider: "Google" });
-      // Redirect is handled by Cognito + Amplify
     } catch (err: any) {
-      console.error("Google sign in error:", err);
       setError("Could not start Google sign in. Please try again.");
     }
   };
@@ -51,7 +50,8 @@ const SignUpPage: React.FC = () => {
         options: {
           userAttributes: {
             email: trimmedEmail,
-            name: fullName.trim(),
+            given_name: firstName.trim(),
+            family_name: lastName.trim(),
           },
         },
       });
@@ -60,7 +60,6 @@ const SignUpPage: React.FC = () => {
       setStep("verify");
       setInfo("We have sent a verification code to your email.");
     } catch (err: any) {
-      console.error("Sign up error", err);
       const message =
         err?.message ||
         "We could not create your account. Please try again.";
@@ -90,7 +89,6 @@ const SignUpPage: React.FC = () => {
       setInfo("Your account is verified. Redirecting to login.");
       setTimeout(() => navigate("/login"), 800);
     } catch (err: any) {
-      console.error("Confirm sign up error", err);
       const message =
         err?.message || "We could not verify the code. Please try again.";
       setError(message);
@@ -182,37 +180,47 @@ const SignUpPage: React.FC = () => {
       heroTitleLine2="Create your account"
     >
       <form onSubmit={handleSubmitSignUp} className="space-y-4">
-        {/* Full name */}
-        <div>
-          <label htmlFor="full-name" className="block text-sm font-medium text-slate-600">
-            Full name
-          </label>
-          <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-            <input
-              id="full-name"
-              type="text"
-              required
-              name="name"
-              autoComplete="name"
-              value={fullName}
-              onChange={e => setFullName(e.target.value)}
-              className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
-              placeholder="Enter your full name"
-            />
+        <div className="flex gap-3">
+          <div className="flex-1">
+            <label className="block text-sm font-medium text-slate-600">
+              First name
+            </label>
+            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+              <input
+                type="text"
+                required
+                value={firstName}
+                onChange={e => setFirstName(e.target.value)}
+                className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
+                placeholder="First name"
+              />
+            </div>
+          </div>
+          <div className="flex-1">
+            <label className="block text-sm font-medium text-slate-600">
+              Last name
+            </label>
+            <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+              <input
+                type="text"
+                required
+                value={lastName}
+                onChange={e => setLastName(e.target.value)}
+                className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400"
+                placeholder="Last name"
+              />
+            </div>
           </div>
         </div>
 
-        {/* Email */}
         <div>
-          <label htmlFor="email" className="block text-sm font-medium text-slate-600">
+          <label className="block text-sm font-medium text-slate-600">
             Email
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
             <input
-              id="email"
               type="email"
               required
-              name="email"
               autoComplete="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
@@ -222,9 +230,8 @@ const SignUpPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Password */}
         <div>
-          <label htmlFor="new-password" className="block text-sm font-medium text-slate-600">
+          <label className="block text-sm font-medium text-slate-600">
             Password
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
@@ -242,9 +249,8 @@ const SignUpPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Confirm password */}
         <div>
-          <label htmlFor="confirm-password" className="block text-sm font-medium text-slate-600">
+          <label className="block text-sm font-medium text-slate-600">
             Confirm password
           </label>
           <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
@@ -276,11 +282,9 @@ const SignUpPage: React.FC = () => {
           {isSubmitting ? "Creating..." : "Create account"}
         </button>
 
-        {/* Social */}
         <div className="pt-4 space-y-2">
           <p className="text-sm text-slate-500">Or login with</p>
           <div className="flex items-center gap-3">
-            {/* Apple */}
             <button
               type="button"
               className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm hover:bg-slate-50 transition-colors"
@@ -290,7 +294,6 @@ const SignUpPage: React.FC = () => {
                 <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
               </svg>
             </button>
-            {/* Google */}
             <button
               type="button"
               onClick={handleGoogleSignIn}

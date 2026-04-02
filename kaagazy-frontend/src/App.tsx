@@ -17,6 +17,7 @@ import EmailVerificationPage from "./pages/onboarding/EmailVerificationPage";
 import PatientPage from "./pages/patients/PatientPage";
 import PatientListPage from "./pages/patients/PatientListPage";
 import RequireAuth from "./components/RequireAuth";
+import RequireAuthenticated from "./components/RequireAuthenticated";
 import VitalsTrendPage from "./pages/vitals/VitalsTrendPage";
 
 const GlobalAddPatientModal: React.FC = () => {
@@ -45,7 +46,9 @@ const App: React.FC = () => {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/auth/role" element={<RoleSelectionPage />} />
+          <Route element={<RequireAuthenticated />}>
+            <Route path="/auth/role" element={<RoleSelectionPage />} />
+          </Route>
 
           {/* Private routes — RequireAuth enforces authentication and onboarding rules */}
           <Route element={<RequireAuth />}>

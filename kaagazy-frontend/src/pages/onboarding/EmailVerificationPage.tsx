@@ -1,4 +1,5 @@
 import React from "react";
+import { useNavigate } from "react-router-dom";
 import KaagazyLogo from "../../assets/kaagazy-full.png";
 import SwasthiqSub from "../../assets/swasthiq-sub.png";
 
@@ -26,6 +27,8 @@ const CheckCircleFilledIcon: React.FC<{ className?: string }> = ({
 /* ------------------------------------------------------------------ */
 
 const EmailVerificationPage: React.FC = () => {
+  const navigate = useNavigate();
+
   const handleCheckMailbox = () => {
     window.open("https://mail.google.com", "_blank");
   };
@@ -38,6 +41,18 @@ const EmailVerificationPage: React.FC = () => {
           "linear-gradient(135deg, #6366f1 0%, #007cf0 25%, #00b3ff 50%, #00dfd8 100%)",
       }}
     >
+      {/* Back button — top left, below branding */}
+      <button
+        type="button"
+        onClick={() => navigate("/onboarding/documents")}
+        className="absolute top-6 right-6 sm:top-8 sm:right-8 inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 px-4 py-2 text-sm font-medium text-white hover:bg-white/25 transition-colors"
+      >
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M19 12H5M12 5l-7 7 7 7" />
+        </svg>
+        Back
+      </button>
+
       {/* Branding — top left */}
       <div className="absolute top-6 left-6 sm:top-8 sm:left-8 flex flex-col gap-1">
         <img

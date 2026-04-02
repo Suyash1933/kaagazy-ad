@@ -2,7 +2,7 @@ import logging
 from typing import Any, List
 
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -344,7 +344,7 @@ def get_document_presigned_urls(
             detail="Complete clinic details first.",
         )
     current_status = clinic_service.resolve_onboarding_status(db, user)
-    if current_status != OnboardingStatus.DOCUMENTS_PENDING:
+    if current_status not in (OnboardingStatus.DOCUMENTS_PENDING, OnboardingStatus.EMAIL_VERIFICATION_PENDING):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Document upload step is not available at the current onboarding stage.",
@@ -395,10 +395,10 @@ def upload_documents(
         )
 
     current_status = clinic_service.resolve_onboarding_status(db, user)
-    if current_status != OnboardingStatus.DOCUMENTS_PENDING:
+    if current_status not in (OnboardingStatus.DOCUMENTS_PENDING, OnboardingStatus.EMAIL_VERIFICATION_PENDING):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Documents have already been submitted for this clinic.",
+            detail="Document upload is not available at the current onboarding stage.",
         )
 
     if settings.S3_ENABLED:
@@ -434,9 +434,10 @@ def upload_documents(
         )
 
     clinic_service.save_document_urls(db, user.clinic_id, doc_urls)
-    clinic_service.update_onboarding_status(
-        db, user.clinic_id, OnboardingStatus.EMAIL_VERIFICATION_PENDING
-    )
+    if current_status == OnboardingStatus.DOCUMENTS_PENDING:
+        clinic_service.update_onboarding_status(
+            db, user.clinic_id, OnboardingStatus.EMAIL_VERIFICATION_PENDING
+        )
     write_audit_log(
         db,
         current_user.user_id,
@@ -452,13 +453,63 @@ def upload_documents(
 
 @router.get(
     "/onboarding/documents",
-    response_model=BaseAPIResponse[List[Any]],
+    response_model=BaseAPIResponse[Any],
 )
 def list_documents(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    return BaseAPIResponse(success=True, data=[])
+    clinic = clinic_service.get_clinic_by_user(db, current_user.user_id)
+    if not clinic:
+        return BaseAPIResponse(success=True, data={
+            "doc_aadhar_url": None,
+            "doc_medical_registration_url": None,
+            "doc_medical_degree_url": None,
+            "doc_experience_url": None,
+        })
+    return BaseAPIResponse(success=True, data={
+        "doc_aadhar_url": clinic.doc_aadhar_url,
+        "doc_medical_registration_url": clinic.doc_medical_registration_url,
+        "doc_medical_degree_url": clinic.doc_medical_degree_url,
+        "doc_experience_url": clinic.doc_experience_url,
+    })
+
+
+@router.get(
+    "/onboarding/documents/view-url",
+    response_model=BaseAPIResponse[Any],
+)
+def get_document_view_url(
+    doc_field: str = Query(..., description="e.g. doc_aadhar, doc_medical_registration"),
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    """
+    Generate a short-lived presigned GET URL to view a previously uploaded document.
+    The S3 bucket has Block Public Access enabled, so direct URLs return 403.
+    """
+    if doc_field not in DOC_FIELDS:
+        raise HTTPException(status_code=400, detail=f"Invalid doc_field. Must be one of: {', '.join(DOC_FIELDS)}")
+
+    clinic = clinic_service.get_clinic_by_user(db, current_user.user_id)
+    if not clinic:
+        raise HTTPException(status_code=404, detail="No clinic found for this user.")
+
+    stored_url: str | None = getattr(clinic, f"{doc_field}_url", None)
+    if not stored_url:
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    s3_key = storage_service.extract_s3_key_from_url(stored_url)
+    if not s3_key:
+        raise HTTPException(status_code=400, detail="Cannot determine S3 key from stored URL.")
+
+    try:
+        view_url = storage_service.generate_presigned_get_url(s3_key)
+    except Exception:
+        logger.error("Failed to generate presigned GET URL for %s", doc_field, exc_info=True)
+        raise HTTPException(status_code=500, detail="Could not generate view URL.")
+
+    return BaseAPIResponse(success=True, data={"view_url": view_url})
 
 
 @router.post(

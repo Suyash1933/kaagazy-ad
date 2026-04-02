@@ -42,6 +42,21 @@ class StorageService:
     def build_permanent_url(self, s3_key: str) -> str:
         return f"https://{settings.S3_BUCKET_NAME}.s3.{settings.S3_REGION}.amazonaws.com/{s3_key}"
 
+    def extract_s3_key_from_url(self, url: str) -> str | None:
+        """Extract the S3 object key from a permanent S3 URL."""
+        prefix = f"https://{settings.S3_BUCKET_NAME}.s3.{settings.S3_REGION}.amazonaws.com/"
+        if url.startswith(prefix):
+            return url[len(prefix):]
+        return None
+
+    def generate_presigned_get_url(self, s3_key: str, expiry: int = 300) -> str:
+        """Generate a presigned GET URL for viewing a stored document (5 min default)."""
+        return self._s3().generate_presigned_url(
+            "get_object",
+            Params={"Bucket": settings.S3_BUCKET_NAME, "Key": s3_key},
+            ExpiresIn=expiry,
+        )
+
     def build_dummy_urls(self, clinic_id: UUID) -> dict:
         base = f"https://{settings.S3_BUCKET_NAME}.s3.{settings.S3_REGION}.amazonaws.com/{DUMMY_PATH_PREFIX}/{clinic_id}"
         return {f"{f}_url": f"{base}/{n}.pdf" for f, n in zip(self.DOC_FIELDS, _DOC_NAMES)}
