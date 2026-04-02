@@ -16,7 +16,9 @@ export async function apiRequest<T>(
   }
 
   try {
-    const session = await fetchAuthSession();
+    // forceRefresh: false — use cached tokens; avoids a network round-trip that can
+    // block indefinitely if Amplify hasn't finished initializing.
+    const session = await fetchAuthSession({ forceRefresh: false });
     // ID token carries email, name, and custom:role claims the backend reads from JWT.
     const token = session.tokens?.idToken?.toString();
     if (token) headers["Authorization"] = `Bearer ${token}`;
