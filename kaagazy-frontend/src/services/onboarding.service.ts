@@ -26,6 +26,13 @@ export interface DocumentData {
   file_path: string;
 }
 
+export interface DocumentUrlsData {
+  doc_aadhar_url: string | null;
+  doc_medical_registration_url: string | null;
+  doc_medical_degree_url: string | null;
+  doc_experience_url: string | null;
+}
+
 export interface PresignedUrlEntry {
   upload_url: string | null;  // null in dev mode — skip actual S3 upload
   s3_key: string;
@@ -93,7 +100,13 @@ export const OnboardingAPI = {
     });
   },
 
-  listDocuments(): Promise<DocumentData[]> {
-    return apiRequest<DocumentData[]>(ROUTES.ONBOARDING_DOCS);
+  listDocuments(): Promise<DocumentUrlsData> {
+    return apiRequest<DocumentUrlsData>(ROUTES.ONBOARDING_DOCS);
+  },
+
+  getDocumentViewUrl(docField: string): Promise<{ view_url: string }> {
+    return apiRequest<{ view_url: string }>(
+      `/onboarding/documents/view-url?doc_field=${encodeURIComponent(docField)}`
+    );
   },
 };
