@@ -12,6 +12,7 @@ import ClinicDetailsPage from "./pages/onboarding/ClinicDetailsPage";
 import DocumentUploadPage from "./pages/onboarding/DocumentUploadPage";
 import EmailVerificationPage from "./pages/onboarding/EmailVerificationPage";
 import RequireAuth from "./components/RequireAuth";
+import RequireAuthenticated from "./components/RequireAuthenticated";
 import SoapDiagnosisPad from "./pages/visit/SoapDiagnosisPad";
 import NinetysDiagnosis from "./pages/visit/NinetysDiagnosis";
 import ContinueDiagnosis from "./pages/visit/ContinueDiagnosis";
@@ -46,7 +47,9 @@ const App: React.FC = () => {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/auth/role" element={<RoleSelectionPage />} />
+          <Route element={<RequireAuthenticated />}>
+            <Route path="/auth/role" element={<RoleSelectionPage />} />
+          </Route>
 
           <Route element={<RequireAuth />}>
             <Route

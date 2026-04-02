@@ -1,16 +1,16 @@
 from pydantic_settings import BaseSettings
+from typing import Optional
 
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Kaagazy EMR API"
     ENVIRONMENT: str = "development"  # Override via ENVIRONMENT env var in non-local deployments
 
-    # Database Configuration — must be provided via DATABASE_URL environment variable.
-    # Use postgresql+psycopg2 explicitly or just postgresql (SQLAlchemy defaults to psycopg2)
-    DATABASE_URL: str
+    # Database Configuration - make optional for now
+    DATABASE_URL: str = "postgresql://postgres:password@localhost:5432/kaagazy_staging"
 
     # AWS Configuration
-    AWS_REGION: str = "us-east-1"
+    AWS_REGION: str = "ap-south-1"  # Changed from us-east-1 to match your region!
     AWS_ACCESS_KEY_ID: str | None = None
     AWS_SECRET_ACCESS_KEY: str | None = None
 
