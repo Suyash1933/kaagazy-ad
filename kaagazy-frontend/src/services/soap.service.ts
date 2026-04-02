@@ -1,39 +1,9 @@
-import { fetchAuthSession } from "aws-amplify/auth";
-import { API_BASE_URL } from "../constants";
+import { ROUTES } from "../constants";
+import { apiRequest } from "./api.client";
 
-export class SoapApiError extends Error {
-  public statusCode: number;
-  constructor(message: string, statusCode: number) {
-    super(message);
-    this.name = "SoapApiError";
-    this.statusCode = statusCode;
-  }
-}
+export { ApiError as SoapApiError } from "./api.errors";
 
-async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = `${API_BASE_URL}${endpoint}`;
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  try {
-    const session = await fetchAuthSession();
-    const token = session.tokens?.idToken?.toString();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
-  } catch { /* dev: AUTH_ENABLED=False */ }
-
-  const response = await fetch(url, { ...options, headers: { ...headers, ...(options.headers as Record<string, string>) } });
-
-  if (!response.ok) {
-    let msg = `HTTP ${response.status}`;
-    try {
-      const err = await response.json();
-      msg = err.error?.message || err.detail || err.message || msg;
-    } catch { /* ignore */ }
-    throw new SoapApiError(msg, response.status);
-  }
-  if (response.status === 204) return null as T;
-  const data = await response.json();
-  if (data && typeof data === "object" && "success" in data && "data" in data) return data.data as T;
-  return data as T;
-}
+// ── Types ──────────────────────────────────────────────────────────────────────
 
 export interface SoapNotePayload {
   chief_complaint?: string;
@@ -68,19 +38,21 @@ export interface UserInfo {
   role: string;
 }
 
+// ── API ────────────────────────────────────────────────────────────────────────
+
 export const SoapAPI = {
   upsertNote(visitId: string, payload: SoapNotePayload): Promise<SoapNoteResponse> {
-    return apiRequest<SoapNoteResponse>(`/visits/${visitId}/soap-note`, {
+    return apiRequest<SoapNoteResponse>(ROUTES.VISIT_SOAP_NOTE(visitId), {
       method: "PUT",
       body: JSON.stringify(payload),
     });
   },
 
   getNote(visitId: string): Promise<SoapNoteResponse> {
-    return apiRequest<SoapNoteResponse>(`/visits/${visitId}/soap-note`);
+    return apiRequest<SoapNoteResponse>(ROUTES.VISIT_SOAP_NOTE(visitId));
   },
 
   getUser(userId: string): Promise<UserInfo> {
-    return apiRequest<UserInfo>(`/users/${userId}/info`);
+    return apiRequest<UserInfo>(ROUTES.USER_INFO(userId));
   },
 };

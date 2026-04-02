@@ -8,6 +8,8 @@
  *   pending → syncing → done | conflict | failed
  */
 
+import { fetchAuthSession } from "aws-amplify/auth";
+
 import { API_BASE_URL, DEVICE_ID_KEY, OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OFFLINE_STORE_NAME } from "../constants";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -155,7 +157,12 @@ export async function flush(): Promise<SyncBatchResult> {
   let responseData: { synced: number; conflicts: number; failed: number; results: Array<{ client_id: string; success: boolean; conflict: boolean; error?: string; visit_id?: string; sync_version?: number }> };
 
   try {
-    const token = localStorage.getItem("cognito_token") ?? "";
+    let token = "";
+    try {
+      const session = await fetchAuthSession();
+      token = session.tokens?.idToken?.toString() ?? "";
+    } catch { /* not authenticated — AUTH_ENABLED=False in dev */ }
+
     const res = await fetch(`${API_BASE_URL}/visits/sync`, {
       method:  "POST",
       headers: {

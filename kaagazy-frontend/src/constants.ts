@@ -29,9 +29,11 @@ export const ROUTES = {
   AUTH_ME:           "/auth/me",
   ONBOARDING_STATUS: "/onboarding/status",
   ONBOARDING_CLINIC: "/onboarding/clinic",
-  ONBOARDING_DOCS:   "/onboarding/documents",
-  ONBOARDING_DOCS_PRESIGNED: "/onboarding/documents/presigned-urls",
-  ONBOARDING_VERIFY_EMAIL:   "/onboarding/verify-email",
+  ONBOARDING_DOCS:            "/onboarding/documents",
+  ONBOARDING_DOCS_PRESIGNED:  "/onboarding/documents/presigned-urls",
+  ONBOARDING_VERIFY_EMAIL:    "/onboarding/verify-email",
+  USER_INFO:                  (id: string) => `/users/${id}/info`,
+  VISIT_PRESCRIPTION_OBS:     (vid: string, pid: string) => `/visits/${vid}/prescriptions/${pid}/observation`,
 } as const;
 
 // ─── Dev seed identifiers ─────────────────────────────────────────────────────
