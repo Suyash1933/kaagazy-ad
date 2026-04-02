@@ -8,7 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import verify_cognito_token
 from app.core.config import settings
-from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS, MOCK_EMAIL, MOCK_ROLE, MOCK_USER_ID
+from app.core.constants import (
+    AUTH_DISABLED_ALLOWED_ENVS,
+    MOCK_EMAIL,
+    MOCK_ROLE,
+    MOCK_USER_ID,
+)
 from app.core.db import get_db
 from app.core.logging_context import set_user_id
 from app.modules.user.services import user_service
@@ -44,7 +49,9 @@ async def get_current_user(
                 status_code=401,
                 detail="Authentication is not properly configured for this environment.",
             )
-        db_user = user_service.get_or_create_user(db, MOCK_USER_ID, MOCK_EMAIL, MOCK_ROLE)
+        db_user = user_service.get_or_create_user(
+            db, MOCK_USER_ID, MOCK_EMAIL, MOCK_ROLE
+        )
         set_user_id(str(MOCK_USER_ID))
         return CurrentUser(
             user_id=MOCK_USER_ID,
@@ -56,7 +63,9 @@ async def get_current_user(
     if not credentials:
         raise HTTPException(status_code=401, detail="Missing authorization header")
 
-    user_id, email, role, given_name, family_name = verify_cognito_token(credentials.credentials)
+    user_id, email, role, given_name, family_name = verify_cognito_token(
+        credentials.credentials
+    )
     db_user = user_service.get_user(db, user_id)
     set_user_id(str(user_id))
     # DB role is authoritative — JWT custom:role is only present in ID tokens,

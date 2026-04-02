@@ -6,12 +6,29 @@ from decimal import Decimal
 from typing import Any, Optional
 from uuid import UUID
 
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
 from app.core.compliance_audit import write_compliance_log
 from app.core.constants import ROLE_DOCTOR
+from app.core.domain_errors import (
+    ConflictError,
+    DomainError,
+    DomainValidationError,
+    ForbiddenError,
+    NotFoundError,
+)
+from app.core.error_messages import (
+    DOCTOR_ROLE_REQUIRED,
+    INVALID_DOCTOR_ID,
+    NO_FIELDS_PROVIDED,
+    PATIENT_NOT_FOUND,
+    SYNC_CONFLICT,
+    VISIT_ALREADY_FINALIZED,
+    VISIT_CANCELLED_NO_FINALIZE,
+    VISIT_FINALIZED_NO_UPDATE,
+    VISIT_NOT_FOUND,
+)
 from app.core.logging_context import get_ip_address
 from app.modules.visit import repository
 from app.modules.visit.models import Visit, Vitals
@@ -67,9 +84,7 @@ def _calculate_bmi(
         return None
 
     weight_kg = (
-        float(weight) * 0.453592
-        if weight_unit == WeightUnit.LBS
-        else float(weight)
+        float(weight) * 0.453592 if weight_unit == WeightUnit.LBS else float(weight)
     )
     height_m = (
         float(height) * 0.0254
@@ -105,9 +120,7 @@ def _format_soap_summary(visit: Visit) -> str:
     if visit.subjective:
         sections.append(f"Subjective:\n{visit.subjective}")
     elif visit.history_present_illness:
-        sections.append(
-            f"History of Present Illness:\n{visit.history_present_illness}"
-        )
+        sections.append(f"History of Present Illness:\n{visit.history_present_illness}")
     if visit.objective:
         sections.append(f"Objective:\n{visit.objective}")
     elif visit.physical_examination:
@@ -169,9 +182,7 @@ def _format_vitals_summary(vitals: Optional[Vitals]) -> Optional[str]:
     if vitals.respiratory_rate:
         parts.append(f"RR: {vitals.respiratory_rate} /min")
     if vitals.temperature:
-        unit_label = (
-            vitals.temperature_unit.value if vitals.temperature_unit else ""
-        )
+        unit_label = vitals.temperature_unit.value if vitals.temperature_unit else ""
         parts.append(f"Temp: {vitals.temperature} {unit_label}".strip())
     if vitals.oxygen_saturation:
         parts.append(f"SpO2: {vitals.oxygen_saturation}%")
@@ -185,25 +196,59 @@ def _check_clinical_warnings(vitals: Vitals) -> list[ClinicalWarning]:
     W: list[ClinicalWarning] = []
 
     def warn(field: str, value: float, message: str, severity: str) -> None:
-        W.append(ClinicalWarning(field=field, value=value, message=message, severity=severity))
+        W.append(
+            ClinicalWarning(
+                field=field, value=value, message=message, severity=severity
+            )
+        )
 
     sys = vitals.blood_pressure_systolic
     if sys is not None:
         if sys >= 180:
-            warn("blood_pressure_systolic", sys, "Hypertensive crisis: systolic ≥ 180 mmHg", "critical")
+            warn(
+                "blood_pressure_systolic",
+                sys,
+                "Hypertensive crisis: systolic ≥ 180 mmHg",
+                "critical",
+            )
         elif sys >= 140:
-            warn("blood_pressure_systolic", sys, "Stage 2 hypertension: systolic 140–179 mmHg", "warning")
+            warn(
+                "blood_pressure_systolic",
+                sys,
+                "Stage 2 hypertension: systolic 140–179 mmHg",
+                "warning",
+            )
         elif sys < 90:
-            warn("blood_pressure_systolic", sys, "Hypotension: systolic < 90 mmHg", "warning")
+            warn(
+                "blood_pressure_systolic",
+                sys,
+                "Hypotension: systolic < 90 mmHg",
+                "warning",
+            )
 
     dia = vitals.blood_pressure_diastolic
     if dia is not None:
         if dia >= 120:
-            warn("blood_pressure_diastolic", dia, "Hypertensive crisis: diastolic ≥ 120 mmHg", "critical")
+            warn(
+                "blood_pressure_diastolic",
+                dia,
+                "Hypertensive crisis: diastolic ≥ 120 mmHg",
+                "critical",
+            )
         elif dia >= 90:
-            warn("blood_pressure_diastolic", dia, "Elevated diastolic ≥ 90 mmHg", "warning")
+            warn(
+                "blood_pressure_diastolic",
+                dia,
+                "Elevated diastolic ≥ 90 mmHg",
+                "warning",
+            )
         elif dia < 60:
-            warn("blood_pressure_diastolic", dia, "Hypotension: diastolic < 60 mmHg", "warning")
+            warn(
+                "blood_pressure_diastolic",
+                dia,
+                "Hypotension: diastolic < 60 mmHg",
+                "warning",
+            )
 
     hr = vitals.heart_rate
     if hr is not None:
@@ -215,7 +260,11 @@ def _check_clinical_warnings(vitals: Vitals) -> list[ClinicalWarning]:
     temp = vitals.temperature
     if temp is not None:
         t = float(temp)
-        t_c = (t - 32) * 5 / 9 if vitals.temperature_unit == TemperatureUnit.FAHRENHEIT else t
+        t_c = (
+            (t - 32) * 5 / 9
+            if vitals.temperature_unit == TemperatureUnit.FAHRENHEIT
+            else t
+        )
         if t_c >= 39.5:
             warn("temperature", t, "High fever: ≥ 39.5 °C", "critical")
         elif t_c >= 38.0:
@@ -228,13 +277,23 @@ def _check_clinical_warnings(vitals: Vitals) -> list[ClinicalWarning]:
         if spo2 < 90:
             warn("oxygen_saturation", spo2, "Severe hypoxemia: SpO2 < 90%", "critical")
         elif spo2 < 95:
-            warn("oxygen_saturation", spo2, "Mild-moderate hypoxemia: SpO2 90–94%", "warning")
+            warn(
+                "oxygen_saturation",
+                spo2,
+                "Mild-moderate hypoxemia: SpO2 90–94%",
+                "warning",
+            )
 
     gluc = vitals.blood_sugar
     if gluc is not None:
         g = float(gluc)
         if g >= 400:
-            warn("blood_sugar", g, "Severe hyperglycemia: glucose ≥ 400 mg/dL", "critical")
+            warn(
+                "blood_sugar",
+                g,
+                "Severe hyperglycemia: glucose ≥ 400 mg/dL",
+                "critical",
+            )
         elif g >= 250:
             warn("blood_sugar", g, "Hyperglycemia: glucose 250–399 mg/dL", "warning")
         elif g < 70:
@@ -244,7 +303,6 @@ def _check_clinical_warnings(vitals: Vitals) -> list[ClinicalWarning]:
 
 
 class VisitService:
-
     def create_visit(
         self,
         db: Session,
@@ -252,13 +310,10 @@ class VisitService:
         created_by: UUID,
     ) -> VisitWithVitalsResponse:
         if not repository.patient_exists(db, data.patient_id):
-            raise HTTPException(status_code=404, detail="Patient not found")
+            raise NotFoundError(PATIENT_NOT_FOUND)
 
         if not repository.doctor_exists_and_is_doctor(db, data.doctor_id):
-            raise HTTPException(
-                status_code=422,
-                detail="doctor_id not found or user does not have the Doctor role",
-            )
+            raise DomainValidationError(INVALID_DOCTOR_ID)
 
         visit = Visit(
             patient_id=data.patient_id,
@@ -300,7 +355,8 @@ class VisitService:
                 height=v.height,
                 height_unit=v.height_unit,
                 recorded_by=created_by,
-                bmi=_calculate_bmi(v.weight, v.weight_unit, v.height, v.height_unit) or v.bmi,
+                bmi=_calculate_bmi(v.weight, v.weight_unit, v.height, v.height_unit)
+                or v.bmi,
             )
             repository.create_vitals(db, vitals_orm)
 
@@ -324,7 +380,10 @@ class VisitService:
             record_id=visit.visit_id,
             patient_id=data.patient_id,
             ip_address=get_ip_address(),
-            changes={"status": {"to": "Draft"}, "doctor_id": {"to": str(data.doctor_id)}},
+            changes={
+                "status": {"to": "Draft"},
+                "doctor_id": {"to": str(data.doctor_id)},
+            },
             success=True,
         )
 
@@ -342,7 +401,7 @@ class VisitService:
     ) -> VisitResponse:
         visit = repository.get_visit_by_id(db, visit_id)
         if visit is None:
-            raise HTTPException(status_code=404, detail="Visit not found")
+            raise NotFoundError(VISIT_NOT_FOUND)
 
         if data.sync_version is not None and visit.sync_version is not None:
             if data.sync_version != visit.sync_version:
@@ -359,20 +418,15 @@ class VisitService:
                     },
                     success=False,
                 )
-                raise HTTPException(
-                    status_code=409,
-                    detail=(
-                        f"Sync conflict: client version {data.sync_version} "
-                        f"does not match server version {visit.sync_version}. "
-                        "Fetch the latest record and retry."
-                    ),
+                raise ConflictError(
+                    SYNC_CONFLICT.format(
+                        client=data.sync_version,
+                        server=visit.sync_version,
+                    )
                 )
 
         if visit.status == VisitStatus.FINALIZED:
-            raise HTTPException(
-                status_code=409,
-                detail="Cannot update a finalized visit",
-            )
+            raise ConflictError(VISIT_FINALIZED_NO_UPDATE)
 
         soap_updates = {
             k: v
@@ -380,10 +434,7 @@ class VisitService:
             if v is not None
         }
         if not soap_updates and data.vitals is None:
-            raise HTTPException(
-                status_code=400,
-                detail="No fields provided for update",
-            )
+            raise DomainError(NO_FIELDS_PROVIDED)
 
         change_log = _build_change_log(visit, soap_updates)
 
@@ -395,10 +446,13 @@ class VisitService:
 
         if data.vitals is not None:
             v = data.vitals
-            vitals_fields = {k: val for k, val in v.model_dump().items() if val is not None}
-            vitals_fields["bmi"] = _calculate_bmi(
-                v.weight, v.weight_unit, v.height, v.height_unit
-            ) or v.bmi
+            vitals_fields = {
+                k: val for k, val in v.model_dump().items() if val is not None
+            }
+            vitals_fields["bmi"] = (
+                _calculate_bmi(v.weight, v.weight_unit, v.height, v.height_unit)
+                or v.bmi
+            )
             repository.upsert_vitals(db, visit.visit_id, vitals_fields, updated_by)
 
         db.commit()
@@ -434,22 +488,17 @@ class VisitService:
         user_email: str,
     ) -> VisitResponse:
         if user_role != ROLE_DOCTOR:
-            raise HTTPException(
-                status_code=403,
-                detail="Only licensed physicians (role=Doctor) may finalize visits",
-            )
+            raise ForbiddenError(DOCTOR_ROLE_REQUIRED)
 
         visit = repository.get_visit_by_id(db, visit_id)
         if visit is None:
-            raise HTTPException(status_code=404, detail="Visit not found")
+            raise NotFoundError(VISIT_NOT_FOUND)
 
         if visit.status == VisitStatus.FINALIZED:
-            raise HTTPException(status_code=409, detail="Visit is already finalized")
+            raise ConflictError(VISIT_ALREADY_FINALIZED)
 
         if visit.status == VisitStatus.CANCELLED:
-            raise HTTPException(
-                status_code=409, detail="Cannot finalize a cancelled visit"
-            )
+            raise ConflictError(VISIT_CANCELLED_NO_FINALIZE)
 
         now = datetime.now(timezone.utc)
         repository.finalize_visit(db, visit, finalized_by=user_id, finalized_at=now)
@@ -497,7 +546,7 @@ class VisitService:
             .first()
             is None
         ):
-            raise HTTPException(status_code=404, detail="Patient not found")
+            raise NotFoundError(PATIENT_NOT_FOUND)
 
         skip = (page - 1) * page_size
         visits, total = repository.get_visits_by_patient(
@@ -511,7 +560,11 @@ class VisitService:
             record_id=None,
             patient_id=patient_id,
             ip_address=get_ip_address(),
-            changes={"page": page, "page_size": page_size, "total_returned": len(visits)},
+            changes={
+                "page": page,
+                "page_size": page_size,
+                "total_returned": len(visits),
+            },
             success=True,
         )
 
@@ -525,10 +578,12 @@ class VisitService:
     ) -> VisitWithVitalsResponse:
         visit = repository.get_visit_by_id(db, visit_id)
         if visit is None:
-            raise HTTPException(status_code=404, detail="Visit not found")
+            raise NotFoundError(VISIT_NOT_FOUND)
         return VisitWithVitalsResponse(
             visit=VisitResponse.model_validate(visit),
-            vitals=VitalsResponse.model_validate(visit.vitals) if visit.vitals else None,
+            vitals=VitalsResponse.model_validate(visit.vitals)
+            if visit.vitals
+            else None,
         )
 
     def record_vitals(
@@ -540,7 +595,7 @@ class VisitService:
     ) -> VitalsWithWarningsResponse:
         visit = repository.get_visit_by_id(db, visit_id)
         if visit is None:
-            raise HTTPException(status_code=404, detail="Visit not found")
+            raise NotFoundError(VISIT_NOT_FOUND)
 
         vitals_fields = {k: v for k, v in data.model_dump().items() if v is not None}
         vitals_fields["bmi"] = (
@@ -571,7 +626,7 @@ class VisitService:
             .first()
             is None
         ):
-            raise HTTPException(status_code=404, detail="Patient not found")
+            raise NotFoundError(PATIENT_NOT_FOUND)
 
         rows = repository.get_vitals_trend_by_patient(db, patient_id, limit)
         result = [
@@ -603,7 +658,7 @@ class VisitService:
     ) -> VisitSummaryResponse:
         visit = repository.get_visit_by_id(db, visit_id)
         if visit is None:
-            raise HTTPException(status_code=404, detail="Visit not found")
+            raise NotFoundError(VISIT_NOT_FOUND)
 
         write_compliance_log(
             user_id=user_id,
@@ -617,6 +672,7 @@ class VisitService:
 
         # Prefer the detailed soap_notes record; fall back to visit-level fields
         from app.modules.soap_note import repository as soap_repo
+
         soap_note = soap_repo.get_by_visit(db, visit_id)
         soap_summary = (
             _format_soap_summary_from_note(soap_note)
@@ -632,7 +688,6 @@ class VisitService:
             soap_summary=soap_summary,
             vitals_summary=_format_vitals_summary(visit.vitals),
         )
-
 
     def sync_batch(
         self,
@@ -654,59 +709,69 @@ class VisitService:
                 if op.action == SyncAction.create:
                     payload = VisitWithVitalsCreate(**op.payload)
                     resp = self.create_visit(db, payload, user_id)
-                    results.append(SyncOperationResult(
-                        client_id=op.client_id,
-                        success=True,
-                        visit_id=str(resp.visit.visit_id),
-                        sync_version=resp.visit.sync_version,
-                    ))
+                    results.append(
+                        SyncOperationResult(
+                            client_id=op.client_id,
+                            success=True,
+                            visit_id=str(resp.visit.visit_id),
+                            sync_version=resp.visit.sync_version,
+                        )
+                    )
 
                 elif op.action == SyncAction.patch:
                     if not op.visit_id:
-                        raise HTTPException(status_code=400, detail="visit_id required for patch")
+                        raise DomainError("visit_id required for patch")
                     payload = SoapPatchUpdate(**op.payload)
                     resp = self.patch_soap(db, UUID(op.visit_id), payload, user_id)
-                    results.append(SyncOperationResult(
-                        client_id=op.client_id,
-                        success=True,
-                        visit_id=op.visit_id,
-                        sync_version=resp.sync_version,
-                    ))
+                    results.append(
+                        SyncOperationResult(
+                            client_id=op.client_id,
+                            success=True,
+                            visit_id=op.visit_id,
+                            sync_version=resp.sync_version,
+                        )
+                    )
 
                 elif op.action == SyncAction.finalize:
                     if not op.visit_id:
-                        raise HTTPException(status_code=400, detail="visit_id required for finalize")
+                        raise DomainError("visit_id required for finalize")
                     resp = self.finalize_visit(
                         db, UUID(op.visit_id), user_id, user_role, user_email
                     )
-                    results.append(SyncOperationResult(
-                        client_id=op.client_id,
-                        success=True,
-                        visit_id=op.visit_id,
-                        sync_version=resp.sync_version,
-                    ))
+                    results.append(
+                        SyncOperationResult(
+                            client_id=op.client_id,
+                            success=True,
+                            visit_id=op.visit_id,
+                            sync_version=resp.sync_version,
+                        )
+                    )
 
-            except HTTPException as exc:
-                results.append(SyncOperationResult(
-                    client_id=op.client_id,
-                    success=False,
-                    visit_id=op.visit_id,
-                    conflict=exc.status_code == 409,
-                    error=str(exc.detail),
-                ))
+            except DomainError as exc:
+                results.append(
+                    SyncOperationResult(
+                        client_id=op.client_id,
+                        success=False,
+                        visit_id=op.visit_id,
+                        conflict=isinstance(exc, ConflictError),
+                        error=exc.message,
+                    )
+                )
             except Exception as exc:
                 logger.error("sync_batch unexpected error: %s", exc, exc_info=True)
-                results.append(SyncOperationResult(
-                    client_id=op.client_id,
-                    success=False,
-                    visit_id=op.visit_id,
-                    conflict=False,
-                    error="Internal error",
-                ))
+                results.append(
+                    SyncOperationResult(
+                        client_id=op.client_id,
+                        success=False,
+                        visit_id=op.visit_id,
+                        conflict=False,
+                        error="Internal error",
+                    )
+                )
 
-        synced    = sum(1 for r in results if r.success)
+        synced = sum(1 for r in results if r.success)
         conflicts = sum(1 for r in results if not r.success and r.conflict)
-        failed    = sum(1 for r in results if not r.success and not r.conflict)
+        failed = sum(1 for r in results if not r.success and not r.conflict)
 
         write_audit_log(
             db,

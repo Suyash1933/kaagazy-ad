@@ -4,6 +4,7 @@ from uuid import UUID
 
 # ── Authorization ─────────────────────────────────────────────────────────────
 
+# Kept here for backwards-compat; canonical source is error_messages.ACCESS_DENIED.
 ACCESS_DENIED_DETAIL = "Access denied"
 
 # ── Mock identity (AUTH_ENABLED=False only) ───────────────────────────────────
@@ -34,10 +35,11 @@ DRUG_CHECK_ROUTE = "/patients/{patient_id}/allergies/check-drug"
 HTTP_STATUS_TO_CODE = {
     400: "BAD_REQUEST",
     401: "AUTHENTICATION_ERROR",
-    403: "AUTHENTICATION_ERROR",
+    403: "FORBIDDEN",
     404: "NOT_FOUND",
     405: "METHOD_NOT_ALLOWED",
     409: "CONFLICT",
+    422: "VALIDATION_ERROR",
 }
 
 HTTP_ERROR_CODE = "HTTP_ERROR"

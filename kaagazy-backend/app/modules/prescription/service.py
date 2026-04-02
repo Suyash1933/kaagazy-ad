@@ -2,16 +2,22 @@
 
 from uuid import UUID
 
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
+from app.core.domain_errors import DomainValidationError, NotFoundError
+from app.core.error_messages import (
+    AT_LEAST_ONE_MEDICATION,
+    PRESCRIPTION_NOT_FOUND,
+    VISIT_NOT_FOUND,
+)
 from app.modules.prescription import repository
 from app.modules.prescription.models import Medication, Prescription
 from app.modules.prescription.schemas import (
     PrescriptionCreate,
     PrescriptionObservationUpdate,
     PrescriptionResponse,
+    PrescriptionStatus,
     PrescriptionUpdate,
 )
 from app.modules.visit.repository import get_visit_by_id
@@ -28,17 +34,15 @@ class PrescriptionService:
     ) -> PrescriptionResponse:
         visit = get_visit_by_id(db, visit_id)
         if visit is None:
-            raise HTTPException(status_code=404, detail="Visit not found")
+            raise NotFoundError(VISIT_NOT_FOUND)
 
         if not data.medications:
-            raise HTTPException(
-                status_code=422, detail="At least one medication is required"
-            )
+            raise DomainValidationError(AT_LEAST_ONE_MEDICATION)
 
         prescription = Prescription(
             visit_id=visit_id,
             prescribed_by=prescribed_by,
-            status="Draft",
+            status=PrescriptionStatus.DRAFT.value,
             valid_until=data.valid_until,
             notes=data.notes,
         )
@@ -83,9 +87,7 @@ class PrescriptionService:
     ) -> PrescriptionResponse:
         prescription = repository.get_prescription_by_id(db, prescription_id)
         if prescription is None or prescription.visit_id != visit_id:
-            raise HTTPException(status_code=404, detail="Prescription not found")
-
-        from app.modules.prescription.schemas import PrescriptionStatus  # noqa: PLC0415
+            raise NotFoundError(PRESCRIPTION_NOT_FOUND)
 
         if not data.medications:
             # No meds left — soft-discontinue; keep the row for audit trail
@@ -144,7 +146,7 @@ class PrescriptionService:
     ) -> PrescriptionResponse:
         prescription = repository.get_prescription_by_id(db, prescription_id)
         if prescription is None or prescription.visit_id != visit_id:
-            raise HTTPException(status_code=404, detail="Prescription not found")
+            raise NotFoundError(PRESCRIPTION_NOT_FOUND)
 
         prescription.observation = data.observation
         db.commit()
@@ -168,7 +170,7 @@ class PrescriptionService:
     ) -> list[PrescriptionResponse]:
         visit = get_visit_by_id(db, visit_id)
         if visit is None:
-            raise HTTPException(status_code=404, detail="Visit not found")
+            raise NotFoundError(VISIT_NOT_FOUND)
 
         prescriptions = repository.get_prescriptions_by_visit(db, visit_id)
         return [PrescriptionResponse.model_validate(p) for p in prescriptions]

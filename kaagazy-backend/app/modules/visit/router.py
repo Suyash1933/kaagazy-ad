@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import CurrentUser, get_current_user
-from app.core.constants import ACCESS_DENIED_DETAIL
+from app.core.constants import ACCESS_DENIED_DETAIL, ROLE_DOCTOR
+from app.core.error_messages import DOCTOR_ROLE_REQUIRED, PATIENT_NOT_FOUND, VISIT_NOT_FOUND
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
 from app.modules.patient.models import Patient
@@ -30,15 +31,21 @@ from app.modules.visit.service import visit_service
 router = APIRouter()
 
 
-def _require_patient_clinic(db: Session, patient_id: UUID, clinic_id: UUID | None) -> None:
+def _require_patient_clinic(
+    db: Session, patient_id: UUID, clinic_id: UUID | None
+) -> None:
     """Raise 403 if the patient does not belong to the caller's clinic."""
     if clinic_id is None:
         return  # AUTH_ENABLED=False (dev/test)
     row = db.query(Patient.clinic_id).filter(Patient.patient_id == patient_id).first()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=PATIENT_NOT_FOUND
+        )
     if row.clinic_id != clinic_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL
+        )
 
 
 def _require_visit_clinic(db: Session, visit_id: UUID, clinic_id: UUID | None) -> None:
@@ -47,7 +54,9 @@ def _require_visit_clinic(db: Session, visit_id: UUID, clinic_id: UUID | None) -
         return  # AUTH_ENABLED=False (dev/test)
     row = db.query(Visit.patient_id).filter(Visit.visit_id == visit_id).first()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Visit not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=VISIT_NOT_FOUND
+        )
     _require_patient_clinic(db, row.patient_id, clinic_id)
 
 
@@ -100,10 +109,10 @@ def finalize_visit(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[VisitResponse]:
-    if current_user.role != "Doctor":
+    if current_user.role != ROLE_DOCTOR:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only Doctor role can finalize visits",
+            detail=DOCTOR_ROLE_REQUIRED,
         )
     _require_visit_clinic(db, visit_id, current_user.clinic_id)
     result = visit_service.finalize_visit(
@@ -130,7 +139,10 @@ def get_patient_visits(
 ) -> BaseAPIResponse[VisitHistoryResponse]:
     _require_patient_clinic(db, patient_id, current_user.clinic_id)
     result = visit_service.get_patient_visits(
-        db=db, patient_id=patient_id, page=page, page_size=page_size,
+        db=db,
+        patient_id=patient_id,
+        page=page,
+        page_size=page_size,
         user_id=current_user.user_id,
     )
     return BaseAPIResponse(success=True, data=result, timestamp=_now())
@@ -222,7 +234,5 @@ def get_vitals_trend(
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[list[VitalsWithDateResponse]]:
     _require_patient_clinic(db, patient_id, current_user.clinic_id)
-    result = visit_service.get_vitals_trend(
-        db=db, patient_id=patient_id, limit=limit
-    )
+    result = visit_service.get_vitals_trend(db=db, patient_id=patient_id, limit=limit)
     return BaseAPIResponse(success=True, data=result, timestamp=_now())

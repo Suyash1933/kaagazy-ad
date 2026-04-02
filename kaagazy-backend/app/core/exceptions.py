@@ -6,7 +6,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
-from app.core.domain_errors import DomainError
+from app.core.domain_errors import (
+    AuthenticationError,
+    ConflictError,
+    DomainError,
+    DomainValidationError,
+    ForbiddenError,
+    NotFoundError,
+)
 from app.core.constants import HTTP_ERROR_CODE, HTTP_STATUS_TO_CODE, INTERNAL_SERVER_ERROR_CODE
 from app.core.responses import BaseAPIResponse, ErrorDetail, ErrorResponse
 
@@ -144,7 +151,16 @@ async def domain_error_handler(request: Request, exc: DomainError) -> JSONRespon
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    """Attach all custom exception handlers to the FastAPI application."""
+    """Attach all custom exception handlers to the FastAPI application.
+
+    Registration order matters: subclasses must be registered before the base
+    DomainError handler, otherwise FastAPI matches the base class first.
+    """
+    app.add_exception_handler(NotFoundError, domain_error_handler)
+    app.add_exception_handler(ConflictError, domain_error_handler)
+    app.add_exception_handler(ForbiddenError, domain_error_handler)
+    app.add_exception_handler(AuthenticationError, domain_error_handler)
+    app.add_exception_handler(DomainValidationError, domain_error_handler)
     app.add_exception_handler(DomainError, domain_error_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(HTTPException, http_exception_handler)

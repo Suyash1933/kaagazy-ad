@@ -5,7 +5,11 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user, CurrentUser
 from app.core.compliance_audit import write_compliance_log
-from app.core.constants import ACCESS_DENIED_DETAIL, PATIENT_DETAIL_ROUTE, PATIENTS_ROUTE
+from app.core.constants import (
+    ACCESS_DENIED_DETAIL,
+    PATIENT_DETAIL_ROUTE,
+    PATIENTS_ROUTE,
+)
 from app.core.db import get_db
 from app.core.logging_context import get_ip_address
 from app.core.responses import BaseAPIResponse
@@ -22,15 +26,21 @@ from app.modules.patient.services import patient_service
 router = APIRouter()
 
 
-def _require_patient_clinic(db: Session, patient_id: UUID, clinic_id: UUID | None) -> None:
+def _require_patient_clinic(
+    db: Session, patient_id: UUID, clinic_id: UUID | None
+) -> None:
     """Raise 403 if the patient does not belong to the caller's clinic."""
     if clinic_id is None:
         return  # AUTH_ENABLED=False (dev/test)
     row = db.query(Patient.clinic_id).filter(Patient.patient_id == patient_id).first()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found"
+        )
     if row.clinic_id != clinic_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL
+        )
 
 
 @router.post(

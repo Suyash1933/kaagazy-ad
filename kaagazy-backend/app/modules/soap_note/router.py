@@ -1,4 +1,5 @@
 """SoapNote API router."""
+
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -10,7 +11,11 @@ from app.core.constants import ACCESS_DENIED_DETAIL
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
 from app.modules.patient.models import Patient
-from app.modules.soap_note.schemas import SoapNoteResponse, SoapNoteUpsert, UserInfoResponse
+from app.modules.soap_note.schemas import (
+    SoapNoteResponse,
+    SoapNoteUpsert,
+    UserInfoResponse,
+)
 from app.modules.soap_note.service import soap_note_service
 from app.modules.user.models import User
 from app.modules.visit.models import Visit
@@ -24,10 +29,16 @@ def _require_visit_clinic(db: Session, visit_id: UUID, clinic_id: UUID | None) -
         return  # AUTH_ENABLED=False (dev/test)
     row = db.query(Visit.patient_id).filter(Visit.visit_id == visit_id).first()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Visit not found")
-    pat = db.query(Patient.clinic_id).filter(Patient.patient_id == row.patient_id).first()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Visit not found"
+        )
+    pat = (
+        db.query(Patient.clinic_id).filter(Patient.patient_id == row.patient_id).first()
+    )
     if pat is None or pat.clinic_id != clinic_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL
+        )
 
 
 def _now() -> datetime:
@@ -82,6 +93,7 @@ def get_user_info(
     user = db.query(User).filter(User.user_id == user_id).first()
     if user is None:
         from fastapi import HTTPException
+
         raise HTTPException(status_code=404, detail="User not found")
     return BaseAPIResponse(
         success=True,

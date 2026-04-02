@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.constants import ROLE_DOCTOR
 from app.modules.visit.models import Visit, Vitals
 
 
@@ -28,7 +29,7 @@ def doctor_exists_and_is_doctor(db: Session, doctor_id: UUID) -> bool:
     from app.modules.user.models import User
 
     user = db.query(User).filter(User.user_id == doctor_id).first()
-    return user is not None and user.role == "Doctor"
+    return user is not None and user.role == ROLE_DOCTOR
 
 
 def create_visit(db: Session, visit: Visit) -> Visit:
