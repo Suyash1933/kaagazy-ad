@@ -63,18 +63,16 @@ const App: React.FC = () => {
               element={<EmailVerificationPage />}
             />
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/soap-diagnosis-pad" element={<SoapDiagnosisPad />} />
+            <Route path="/90sdiagnosis" element={<NinetysDiagnosis />} />
+            <Route path="/continue-diagnosis" element={<ContinueDiagnosis />} />
+            <Route path="/diagnosis-complete" element={<DiagnosisComplete />} />
+            <Route path="/roster" element={<RosterPage />} />
+            <Route path="/start-visit" element={<StartVisitPage />} />
+            <Route path="/patients" element={<PatientListPage />} />
+            <Route path="/patients/:id" element={<PatientPage />} />
+            <Route path="/vitals/trend" element={<VitalsTrendPage />} />
           </Route>
-
-          {/* Standalone pages — no auth required */}
-          <Route path="/soap-diagnosis-pad" element={<SoapDiagnosisPad />} />
-          <Route path="/90sdiagnosis" element={<NinetysDiagnosis />} />
-          <Route path="/continue-diagnosis" element={<ContinueDiagnosis />} />
-          <Route path="/diagnosis-complete" element={<DiagnosisComplete />} />
-          <Route path="/roster" element={<RosterPage />} />
-          <Route path="/start-visit" element={<StartVisitPage />} />
-          <Route path="/patients" element={<PatientListPage />} />
-          <Route path="/patients/:id" element={<PatientPage />} />
-          <Route path="/vitals/trend" element={<VitalsTrendPage />} />
 
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
