@@ -12,6 +12,7 @@ from app.api.v1.endpoints import allergies, onboarding, patients
 from app.modules.visit.router import router as visits_router
 from app.modules.prescription.router import router as prescriptions_router
 from app.modules.soap_note.router import router as soap_note_router
+from app.modules.drug.router import router as drug_router
 from app.modules.soap_note import models as soap_note_models  # noqa: F401
 from app.core.config import settings
 from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS
@@ -423,6 +424,56 @@ def _apply_migrations() -> None:
             )
         """))
 
+        # ── Drug Master: migrate to new schema ────────────────────────────────
+        # Enable pg_trgm for fuzzy search
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+
+        # Add new columns (idempotent)
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS drug_name VARCHAR(200)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS drug_type VARCHAR(20)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS manufacturer VARCHAR(200)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS strength VARCHAR(50)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS unit VARCHAR(20)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS is_controlled_substance BOOLEAN NOT NULL DEFAULT false"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS clinic_id UUID REFERENCES clinics(clinic_id) ON DELETE CASCADE"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true"))
+
+        # Backfill drug_name from generic_name for any legacy rows
+        conn.execute(text("""
+            UPDATE drug_master
+            SET drug_name = generic_name
+            WHERE drug_name IS NULL AND generic_name IS NOT NULL
+        """))
+
+        # Backfill strength for any legacy rows that have none
+        conn.execute(text("""
+            UPDATE drug_master SET strength = 'N/A' WHERE strength IS NULL
+        """))
+
+        # Backfill drug_type for any legacy rows
+        conn.execute(text("""
+            UPDATE drug_master SET drug_type = 'tablet' WHERE drug_type IS NULL
+        """))
+
+        # Make the new required columns NOT NULL now that they are backfilled
+        conn.execute(text("ALTER TABLE drug_master ALTER COLUMN drug_name SET NOT NULL"))
+        conn.execute(text("ALTER TABLE drug_master ALTER COLUMN drug_type SET NOT NULL"))
+        conn.execute(text("ALTER TABLE drug_master ALTER COLUMN strength SET NOT NULL"))
+
+        # Deduplicate unique index: global drugs (clinic_id IS NULL)
+        conn.execute(text("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_global
+            ON drug_master (LOWER(generic_name), LOWER(strength))
+            WHERE clinic_id IS NULL
+        """))
+
+        # Deduplicate unique index: clinic-specific drugs
+        conn.execute(text("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_clinic
+            ON drug_master (LOWER(generic_name), LOWER(strength), clinic_id)
+            WHERE clinic_id IS NOT NULL
+        """))
+
     logger.info("Schema migrations applied")
 
 
@@ -439,6 +490,10 @@ def _apply_concurrent_indexes() -> None:
         ("idx_compliance_audit_ts", "compliance_audit_logs", "timestamp DESC"),
         ("idx_compliance_patient",  "compliance_audit_logs", "patient_id"),
     ]
+    _GIN_INDEXES = [
+        ("idx_drug_name_trgm",    "drug_master", "drug_name"),
+        ("idx_drug_generic_trgm", "drug_master", "generic_name"),
+    ]
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         for idx_name, table_name, columns in _INDEXES:
             try:
@@ -452,6 +507,22 @@ def _apply_concurrent_indexes() -> None:
             except Exception:
                 logger.warning(
                     "Could not create index %s on %s — will retry on next startup",
+                    idx_name,
+                    table_name,
+                    exc_info=True,
+                )
+        for idx_name, table_name, column in _GIN_INDEXES:
+            try:
+                conn.execute(
+                    text(
+                        f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {idx_name}"
+                        f" ON {table_name} USING GIN ({column} gin_trgm_ops)"
+                    )
+                )
+                logger.debug("GIN index ensured: %s on %s(%s)", idx_name, table_name, column)
+            except Exception:
+                logger.warning(
+                    "Could not create GIN index %s on %s — will retry on next startup",
                     idx_name,
                     table_name,
                     exc_info=True,
@@ -513,6 +584,7 @@ app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
 app.include_router(visits_router, prefix="/api/v1", tags=["visits"])
 app.include_router(prescriptions_router, prefix="/api/v1", tags=["prescriptions"])
 app.include_router(soap_note_router, prefix="/api/v1", tags=["soap-notes"])
+app.include_router(drug_router,      prefix="/api/v1", tags=["drugs"])
 
 
 @app.get("/")
