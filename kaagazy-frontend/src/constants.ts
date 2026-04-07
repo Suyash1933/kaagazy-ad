@@ -34,6 +34,8 @@ export const ROUTES = {
   ONBOARDING_VERIFY_EMAIL:    "/onboarding/verify-email",
   USER_INFO:                  (id: string) => `/users/${id}/info`,
   VISIT_PRESCRIPTION_OBS:     (vid: string, pid: string) => `/visits/${vid}/prescriptions/${pid}/observation`,
+  DRUGS:                      "/drugs",
+  DRUG:                       (id: string) => `/drugs/${id}`,
 } as const;
 
 // ─── Dev seed identifiers ─────────────────────────────────────────────────────
