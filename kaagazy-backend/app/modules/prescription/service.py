@@ -11,7 +11,7 @@ from app.core.error_messages import (
     PRESCRIPTION_NOT_FOUND,
     VISIT_NOT_FOUND,
 )
-from app.modules.prescription import repository
+from app.modules.prescription import repository as _default_repo
 from app.modules.prescription.models import Medication, Prescription
 from app.modules.prescription.schemas import (
     PrescriptionCreate,
@@ -24,6 +24,9 @@ from app.modules.visit.repository import get_visit_by_id
 
 
 class PrescriptionService:
+
+    def __init__(self, repo=_default_repo):
+        self.repo = repo
 
     def create_prescription(
         self,
@@ -46,7 +49,7 @@ class PrescriptionService:
             valid_until=data.valid_until,
             notes=data.notes,
         )
-        repository.create_prescription(db, prescription)
+        self.repo.create_prescription(db, prescription)
 
         for med_data in data.medications:
             medication = Medication(
@@ -61,7 +64,7 @@ class PrescriptionService:
                 refills_allowed=med_data.refills_allowed,
                 instructions=med_data.instructions,
             )
-            repository.create_medication(db, medication)
+            self.repo.create_medication(db, medication)
 
         db.commit()
         db.refresh(prescription)
@@ -85,14 +88,14 @@ class PrescriptionService:
         data: PrescriptionUpdate,
         updated_by: UUID,
     ) -> PrescriptionResponse:
-        prescription = repository.get_prescription_by_id(db, prescription_id)
+        prescription = self.repo.get_prescription_by_id(db, prescription_id)
         if prescription is None or prescription.visit_id != visit_id:
             raise NotFoundError(PRESCRIPTION_NOT_FOUND)
 
         if not data.medications:
             # No meds left — soft-discontinue; keep the row for audit trail
             prescription.status = PrescriptionStatus.DISCONTINUED.value
-            repository.replace_medications(db, prescription, [])
+            self.repo.replace_medications(db, prescription, [])
         else:
             prescription.status = PrescriptionStatus.DRAFT.value
             new_meds = [
@@ -110,7 +113,7 @@ class PrescriptionService:
                 )
                 for med in data.medications
             ]
-            repository.replace_medications(db, prescription, new_meds)
+            self.repo.replace_medications(db, prescription, new_meds)
 
         if data.notes is not None:
             prescription.notes = data.notes
@@ -144,7 +147,7 @@ class PrescriptionService:
         data: PrescriptionObservationUpdate,
         updated_by: UUID,
     ) -> PrescriptionResponse:
-        prescription = repository.get_prescription_by_id(db, prescription_id)
+        prescription = self.repo.get_prescription_by_id(db, prescription_id)
         if prescription is None or prescription.visit_id != visit_id:
             raise NotFoundError(PRESCRIPTION_NOT_FOUND)
 
@@ -172,7 +175,7 @@ class PrescriptionService:
         if visit is None:
             raise NotFoundError(VISIT_NOT_FOUND)
 
-        prescriptions = repository.get_prescriptions_by_visit(db, visit_id)
+        prescriptions = self.repo.get_prescriptions_by_visit(db, visit_id)
         return [PrescriptionResponse.model_validate(p) for p in prescriptions]
 
 

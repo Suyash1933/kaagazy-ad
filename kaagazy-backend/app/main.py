@@ -470,6 +470,14 @@ async def lifespan(app: FastAPI):
             f"AUTH_ENABLED must be True in '{settings.ENVIRONMENT}' environment — refusing to start."
         )
 
+    if (
+        not settings.S3_ENABLED
+        and settings.ENVIRONMENT not in AUTH_DISABLED_ALLOWED_ENVS
+    ):
+        raise RuntimeError(
+            f"S3_ENABLED must be True in '{settings.ENVIRONMENT}' environment — refusing to start."
+        )
+
     if not settings.AUTH_ENABLED:
         logger.warning(
             "AUTH DISABLED — mock Admin user active (env=%s). "

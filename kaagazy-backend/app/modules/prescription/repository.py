@@ -55,3 +55,19 @@ def get_prescriptions_by_visit(db: Session, visit_id: UUID) -> list[Prescription
         .order_by(Prescription.prescribed_at.desc())
         .all()
     )
+
+
+def get_prescriptions_by_patient_id(
+    db: Session, patient_id: UUID
+) -> list[Prescription]:
+    """All prescriptions across every visit for a patient, newest first."""
+    from app.modules.visit.models import Visit
+
+    return (
+        db.query(Prescription)
+        .join(Visit, Visit.visit_id == Prescription.visit_id)
+        .options(joinedload(Prescription.medications))
+        .filter(Visit.patient_id == patient_id)
+        .order_by(Prescription.prescribed_at.desc())
+        .all()
+    )

@@ -5,7 +5,7 @@ from app.core.config import settings
 
 # pool_pre_ping=True validates each connection before use, silently reconnecting
 # after database restarts or idle-timeout disconnections.
-engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
+engine = create_engine(settings.db_url, pool_pre_ping=True)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
