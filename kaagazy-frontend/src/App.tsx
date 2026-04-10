@@ -23,21 +23,34 @@ import PatientListPage from "./pages/patients/PatientListPage";
 import PatientPage from "./pages/patients/PatientPage";
 import VitalsTrendPage from "./pages/vitals/VitalsTrendPage";
 import { AddPatientProvider, useAddPatient } from "./contexts/AddPatientContext";
+import { AddDoctorProvider, useAddDoctor } from "./contexts/AddDoctorContext";
 import { AddPatientModal } from "./components/patients";
+import { AddDoctorModal } from "./components/doctors";
+import DoctorManagementPage from "./pages/doctorManagement/DoctorManagementPage";
 
 const GlobalModals: React.FC = () => {
   const { isAddPatientModalOpen, closeAddPatientModal } = useAddPatient();
+  const { isAddDoctorModalOpen, closeAddDoctorModal } = useAddDoctor();
   return (
-    <AddPatientModal
-      isOpen={isAddPatientModalOpen}
-      onClose={closeAddPatientModal}
-      onSuccess={() => window.dispatchEvent(new Event("patientCreated"))}
-    />
+    <>
+      <AddPatientModal
+        isOpen={isAddPatientModalOpen}
+        onClose={closeAddPatientModal}
+        onSuccess={() => window.dispatchEvent(new Event("patientCreated"))}
+      />
+      
+      <AddDoctorModal
+        isOpen={isAddDoctorModalOpen}
+        onClose={closeAddDoctorModal}
+        onSuccess={() => window.dispatchEvent(new Event("doctorCreated"))}
+      />
+    </>
   );
 };
 
 const App: React.FC = () => {
   return (
+    <AddDoctorProvider>
     <AddPatientProvider>
       <BrowserRouter>
         <ToastContainer position="top-right" autoClose={3000} />
@@ -72,6 +85,8 @@ const App: React.FC = () => {
             <Route path="/patients" element={<PatientListPage />} />
             <Route path="/patients/:id" element={<PatientPage />} />
             <Route path="/vitals/trend" element={<VitalsTrendPage />} />
+            {/* TODO(API): /doctors requires admin role — add RequireAdmin guard in Phase 3 */}
+            <Route path="/doctors" element={<DoctorManagementPage />} />
           </Route>
 
           <Route path="/" element={<Navigate to="/login" replace />} />
@@ -79,6 +94,7 @@ const App: React.FC = () => {
         </Routes>
       </BrowserRouter>
     </AddPatientProvider>
+    </AddDoctorProvider>
   );
 };
 
