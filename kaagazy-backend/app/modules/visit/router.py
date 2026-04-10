@@ -11,8 +11,7 @@ from app.core.constants import ACCESS_DENIED_DETAIL, ROLE_DOCTOR
 from app.core.error_messages import DOCTOR_ROLE_REQUIRED, PATIENT_NOT_FOUND, VISIT_NOT_FOUND
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
-from app.modules.patient.models import Patient
-from app.modules.visit.models import Visit
+from app.modules.visit.repository import get_patient_clinic_id, get_visit_by_id
 from app.modules.visit.schemas import (
     SoapPatchUpdate,
     SyncBatchRequest,
@@ -37,12 +36,12 @@ def _require_patient_clinic(
     """Raise 403 if the patient does not belong to the caller's clinic."""
     if clinic_id is None:
         return  # AUTH_ENABLED=False (dev/test)
-    row = db.query(Patient.clinic_id).filter(Patient.patient_id == patient_id).first()
-    if row is None:
+    patient_clinic = get_patient_clinic_id(db, patient_id)
+    if patient_clinic is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=PATIENT_NOT_FOUND
         )
-    if row.clinic_id != clinic_id:
+    if patient_clinic != clinic_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL
         )
@@ -52,12 +51,12 @@ def _require_visit_clinic(db: Session, visit_id: UUID, clinic_id: UUID | None) -
     """Raise 403 if the visit's patient does not belong to the caller's clinic."""
     if clinic_id is None:
         return  # AUTH_ENABLED=False (dev/test)
-    row = db.query(Visit.patient_id).filter(Visit.visit_id == visit_id).first()
-    if row is None:
+    visit = get_visit_by_id(db, visit_id)
+    if visit is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=VISIT_NOT_FOUND
         )
-    _require_patient_clinic(db, row.patient_id, clinic_id)
+    _require_patient_clinic(db, visit.patient_id, clinic_id)
 
 
 def _now() -> datetime:
