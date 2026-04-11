@@ -35,7 +35,7 @@ const navItems: NavItem[] = [
   { id: "diagnosis", icon: <AnalyticsIcon />, label: "Diagnosis", path: "/start-visit" },
   { id: "appointments", icon: <CalendarIcon />, label: "Appointments" },
   { id: "patients", icon: <UsersIcon />, label: "Patients", path: "/patients", bold: true },
-  { id: "doctors", icon: <StethoscopeIcon />, label: "Doctors", bold: true },
+  { id: "doctors", icon: <StethoscopeIcon />, label: "Doctors", path: "/doctors", bold: true },
   { id: "pharmacy", icon: <CapsuleIcon />, label: "Pharmacy" },
 ];
 
@@ -65,6 +65,7 @@ export const Sidebar: React.FC = () => {
     if (p.startsWith("/patients")) return "patients";
     if (p.startsWith("/start-visit") || p.startsWith("/90sdiagnosis") || p.startsWith("/soap") || p.startsWith("/continue-diagnosis")) return "diagnosis";
     if (p === "/") return "dashboard";
+    if (p.startsWith("/doctors")) return "doctors";
     return "";
   })();
 

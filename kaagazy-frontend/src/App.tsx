@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
+
 import LoginPage from "./pages/auth/LoginPage";
 import SignUpPage from "./pages/auth/SignUpPage";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
@@ -24,6 +25,7 @@ import PatientPage from "./pages/patients/PatientPage";
 import VitalsTrendPage from "./pages/vitals/VitalsTrendPage";
 import { AddPatientProvider, useAddPatient } from "./contexts/AddPatientContext";
 import { AddPatientModal } from "./components/patients";
+import DoctorListPage from "./pages/doctors/DoctorListPage";
 
 const GlobalModals: React.FC = () => {
   const { isAddPatientModalOpen, closeAddPatientModal } = useAddPatient();
@@ -72,6 +74,7 @@ const App: React.FC = () => {
             <Route path="/patients" element={<PatientListPage />} />
             <Route path="/patients/:id" element={<PatientPage />} />
             <Route path="/vitals/trend" element={<VitalsTrendPage />} />
+            <Route path="/doctors" element={<DoctorListPage />} />
           </Route>
 
           <Route path="/" element={<Navigate to="/login" replace />} />
