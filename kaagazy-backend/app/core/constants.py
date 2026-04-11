@@ -11,7 +11,7 @@ ACCESS_DENIED_DETAIL = "Access denied"
 
 MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 MOCK_EMAIL = "mock@test.com"
-MOCK_ROLE = "Doctor"
+MOCK_ROLE = "Admin"
 
 # Environments where AUTH_ENABLED=False is permitted (enforced at startup).
 AUTH_DISABLED_ALLOWED_ENVS = {"local", "development", "test"}

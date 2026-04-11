@@ -7,6 +7,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
+from app.api.v1.endpoints import doctors
+from app.modules.doctor import models as doctor_models  # noqa: F401
 
 from app.api.v1.endpoints import allergies, onboarding, patients
 from app.modules.visit.router import router as visits_router
@@ -488,6 +490,26 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _apply_migrations()
     _apply_concurrent_indexes()
+
+    # Auto-seed test doctor in local dev (no-auth mode only)
+    if not settings.AUTH_ENABLED:
+        try:
+            from app.core.db import SessionLocal as _SessionLocal
+            from app.core.constants import MOCK_USER_ID as _MOCK_USER_ID
+            from app.modules.user.models import User as _User
+            from app.modules.doctor.services import doctor_service as _doctor_service
+
+            _db = _SessionLocal()
+            try:
+                _user = _db.query(_User).filter(_User.user_id == _MOCK_USER_ID).first()
+                if _user and _user.clinic_id:
+                    _doctor_service.seed_test_doctor(_db, _user.clinic_id, _MOCK_USER_ID)
+                    logger.info("Dev seed: test doctor ensured for clinic %s", _user.clinic_id)
+            finally:
+                _db.close()
+        except Exception:
+            logger.warning("Dev seed failed (non-fatal)", exc_info=True)
+
     logger.info("Application startup complete")
     yield
     logger.info("Application shutdown")
@@ -521,6 +543,7 @@ app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
 app.include_router(visits_router, prefix="/api/v1", tags=["visits"])
 app.include_router(prescriptions_router, prefix="/api/v1", tags=["prescriptions"])
 app.include_router(soap_note_router, prefix="/api/v1", tags=["soap-notes"])
+app.include_router(doctors.router, prefix="/api/v1", tags=["doctors"])
 
 
 @app.get("/")
