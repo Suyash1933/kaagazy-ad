@@ -538,8 +538,8 @@ def _seed_reference_data() -> None:
 
     with SessionLocal() as db:
         count = db.query(DrugMaster).filter(DrugMaster.clinic_id.is_(None)).count()
-        if count < 100:  # fewer than 100 = legacy stub rows, not a real NLEM seed
-            logger.info("drug_master has %d global entries — seeding NLEM 2022 reference data …", count)
+        if count == 0:
+            logger.info("drug_master is empty — seeding NLEM 2022 reference data …")
             from scripts.seed_drugs import run as _seed_drugs
             _seed_drugs()
             logger.info("NLEM 2022 drug seed complete")
