@@ -531,6 +531,22 @@ def _apply_concurrent_indexes() -> None:
 
 
 
+def _seed_reference_data() -> None:
+    """Seed global reference data on first boot (or after a test DB wipe). Idempotent."""
+    from app.modules.prescription.models import DrugMaster
+    from app.core.db import SessionLocal
+
+    with SessionLocal() as db:
+        count = db.query(DrugMaster).filter(DrugMaster.clinic_id.is_(None)).count()
+        if count == 0:
+            logger.info("drug_master is empty — seeding NLEM 2022 reference data …")
+            from scripts.seed_drugs import run as _seed_drugs
+            _seed_drugs()
+            logger.info("NLEM 2022 drug seed complete")
+        else:
+            logger.debug("drug_master already has %d global entries — skipping seed", count)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if (
@@ -551,6 +567,7 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _apply_migrations()
     _apply_concurrent_indexes()
+    _seed_reference_data()
     logger.info("Application startup complete")
     yield
     logger.info("Application shutdown")
