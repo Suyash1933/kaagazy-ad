@@ -5,11 +5,10 @@ import Sidebar from "../../components/Sidebar";
 import { DoctorAPI, DoctorListItem, DoctorFull } from "../../services/doctor.service";
 import { AddDoctorModal } from "../../components/doctors/AddDoctorModal";
 import { EditDoctorModal } from "../../components/doctors/EditDoctorModal";
-import { CalendarIcon, PhoneIcon, MailIcon, MapPinIcon } from "../../components/icons";
+import { PhoneIcon, MailIcon } from "../../components/icons";
 import { OnboardingAPI } from "../../services/onboarding.service";
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const AVATAR_COLORS = ["#00B8DB","#8B5CF6","#059669","#F59E0B","#2563EB","#DC2626","#EC4899"];
-const getColor = (name: string) => AVATAR_COLORS[name.charCodeAt(0) % AVATAR_COLORS.length];
 const getInitials = (name: string) =>
   name.replace(/^Dr\.\s*/i,"").split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase();
 
@@ -41,8 +40,6 @@ const DEPT_COLORS: Record<string,string> = {
   Pediatrics:"bg-orange-50 text-orange-600",
   "General Medicine":"bg-teal-50 text-teal-600",
 };
-const deptColor = (d: string) => DEPT_COLORS[d] || "bg-gray-100 text-gray-600";
-
 // ── Inline SVG Icons matching Figma exactly ──────────────────────────────────
 const GradCapIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -143,7 +140,7 @@ const ProfileModal: React.FC<{ doctor: DoctorFull; onClose:()=>void; onEdit:()=>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={()=>{onClose();navigate("/roster");}} className="flex items-center gap-1.5 px-3 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50">
+            <button onClick={()=>{onClose();navigate(`/roster?doctorId=${doctor.doctor_id}`);}} className="flex items-center gap-1.5 px-3 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50">
               <CalSmIcon/> Roster
             </button>
             {isAdmin && (
@@ -261,6 +258,7 @@ export const DoctorListPage: React.FC = () => {
   const [profileDoctor, setProfileDoctor] = useState<DoctorFull | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [currentRole, setCurrentRole] = useState<string | null>(null);
+  const navigate = useNavigate();
 
 useEffect(() => {
   OnboardingAPI.getMe()
@@ -586,9 +584,13 @@ const isAdmin = currentRole === null || currentRole === "Admin";
 
                     {/* Actions */}
                     <div className="flex gap-2">
-                      <button onClick={() => {}} className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs border border-gray-200 text-gray-600 rounded-lg hover:bg-gray-50 font-medium">
-                        <CalSmIcon/> Schedule
-                      </button>
+                      
+<button
+  onClick={() => navigate(`/roster?doctorId=${doctor.doctor_id}`)}
+  className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs border border-gray-200 text-gray-600 rounded-lg hover:bg-gray-50 font-medium"
+>
+  <CalSmIcon/> Schedule
+</button>
                       <button onClick={() => openProfile(doctor)} className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs border border-gray-200 text-gray-600 rounded-lg hover:bg-gray-50 font-medium">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                         Profile

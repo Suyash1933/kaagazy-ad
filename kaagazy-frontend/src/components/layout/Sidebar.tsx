@@ -63,6 +63,7 @@ export const Sidebar: React.FC = () => {
   const activeItem = (() => {
     const p = location.pathname;
     if (p.startsWith("/patients")) return "patients";
+    if (p.startsWith("/doctors") || p.startsWith("/roster")) return "doctors";
     if (p.startsWith("/start-visit") || p.startsWith("/90sdiagnosis") || p.startsWith("/soap") || p.startsWith("/continue-diagnosis")) return "diagnosis";
     if (p === "/") return "dashboard";
     if (p.startsWith("/doctors")) return "doctors";

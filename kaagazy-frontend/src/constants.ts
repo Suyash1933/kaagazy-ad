@@ -34,8 +34,9 @@ export const ROUTES = {
   ONBOARDING_VERIFY_EMAIL:    "/onboarding/verify-email",
   USER_INFO:                  (id: string) => `/users/${id}/info`,
   VISIT_PRESCRIPTION_OBS:     (vid: string, pid: string) => `/visits/${vid}/prescriptions/${pid}/observation`,
-  DOCTORS: "/doctors",
-  DOCTOR:  (id: string) => `/doctors/${id}`,
+  DOCTORS:       "/doctors",
+  DOCTOR:        (id: string) => `/doctors/${id}`,
+  DOCTOR_STATS:  "/doctors/stats",
 } as const;
 
 // ─── Dev seed identifiers ─────────────────────────────────────────────────────
@@ -66,4 +67,3 @@ export const VITAL_RANGES: Record<string, VitalRange> = {
   "BMI":            { unit: "kg/m²", rows: [{ label: "Under", color: "text-amber-400", value: "< 18.5" }, { label: "Normal", color: "text-emerald-400", value: "18.5 – 30" }, { label: "Over", color: "text-red-400", value: "> 30" }] },
   "Blood Sugar":    { unit: "mg/dL", rows: [{ label: "Low", color: "text-amber-400", value: "< 70" }, { label: "Normal", color: "text-emerald-400", value: "70 – 140" }, { label: "High", color: "text-red-400", value: "> 140" }] },
 };
-

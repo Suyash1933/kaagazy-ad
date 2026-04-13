@@ -34,6 +34,23 @@ export interface DoctorFull extends DoctorListItem {
   updated_at: string;
 }
 
+/** Shape returned by GET /api/v1/doctors/roster — used by RosterPage */
+export interface DoctorRosterItem {
+  doctor_id: string;
+  name: string;
+  specialization: string;
+  department: string;
+  status: string;
+  is_active: boolean;
+  qualifications: string | null;
+  experience_years: number | null;
+  consultation_fee: number | null;
+  room_location: string | null;
+  phone: string | null;
+  email: string | null;
+  availability_schedules: AvailabilitySchedule[];
+}
+
 export interface DoctorCreatePayload {
   name: string;
   specialization: string;
@@ -66,6 +83,18 @@ export const DoctorAPI = {
     if (params?.is_active !== undefined) qs.set("is_active", String(params.is_active));
     const query = qs.toString() ? `?${qs.toString()}` : "";
     return apiRequest<DoctorListItem[]>(`/doctors${query}`);
+  },
+  // Alias used by DoctorManagementPage — calls list() with no filters
+  getAll: (): Promise<DoctorListItem[]> => {
+    return apiRequest<DoctorListItem[]>("/doctors");
+  },
+  // Alias used by DoctorManagementPage — returns summary stats from /doctors/stats
+  getStats: () => {
+    return apiRequest<{ totalDoctors: number; presentToday: number; departments: number; patientsToday: number }>("/doctors/stats");
+  },
+  /** Roster view — returns all active doctors with their availability schedules */
+  getRoster: (): Promise<DoctorRosterItem[]> => {
+    return apiRequest<DoctorRosterItem[]>("/doctors/roster");
   },
   get: (id: string): Promise<DoctorFull> => apiRequest<DoctorFull>(`/doctors/${id}`),
   create: (data: DoctorCreatePayload): Promise<DoctorFull> =>
