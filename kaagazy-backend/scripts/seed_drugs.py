@@ -2,7 +2,9 @@
 Seed script: populate drug_master from NLEM 2022 (India National List of Essential Medicines).
 
 Source: Ministry of Health & Family Welfare, Govt. of India — NLEM 2022.
-        668 form/strength entries across 360 generic drug names.
+        642 prescribable form/strength entries across ~348 generic drug names.
+        Vaccines, blood products, devices, and dialysis fluids excluded —
+        those belong in separate clinical modules, not a drug master.
         All generic names, drug types, and strengths are in the public domain.
 
 Usage:
@@ -25,7 +27,7 @@ from app.modules.prescription.models import DrugMaster  # noqa: F401 – ensures
 Base.metadata.create_all(bind=engine)
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Data definition — NLEM 2022
+# Data definition — NLEM 2022 (prescribable drugs only)
 # Each tuple: (drug_name, drug_type, strength, is_controlled)
 # drug_name = generic_name (NLEM uses generic names only)
 # drug_type: tablet | capsule | liquid | injection | topical
@@ -81,9 +83,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Amoxicillin (A) + Clavulanic acid (B)', 'liquid', '125 mg', False),
     ('Ampicillin', 'injection', '500 mg', False),
     ('Ampicillin', 'injection', '1000 mg', False),
-    ('Anti-D immunoglobulin', 'injection', '', False),
-    ('Anti-rabies immunoglobulin', 'injection', '', False),
-    ('Anti-tetanus immunoglobulin', 'injection', '', False),
     ('Arsenic trioxide', 'injection', '1mg', False),
     ('Artemether (A) + Lumefantrine (B)', 'tablet', '20 mg', False),
     ('Artemether (A) + Lumefantrine (B)', 'tablet', '40 mg', False),
@@ -111,7 +110,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Baclofen', 'tablet', '10 mg', False),
     ('Baclofen', 'tablet', '20 mg', False),
     ('Barium sulphate', 'liquid', '95%', False),
-    ('BCG vaccine', 'injection', '', False),
     ('Bedaquiline', 'tablet', '100 mg', False),
     ('Bendamustine Hydrochloride', 'injection', '', False),
     ('Benzathine benzylpenicillin', 'injection', '', False),
@@ -216,9 +214,7 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Coagulation factor VIII', 'injection', '500 IU', False),
     ('Coal tar (A) + Salicylic Acid (B)', 'liquid', '1 %', False),
     ('Colchicine', 'tablet', '', False),
-    ('Condom', 'injection', '', False),
     ('Co-trimoxazole [Sulphamethoxazole (A) + Trimethoprim (B)]', 'injection', '', False),
-    ('Cryoprecipitate', 'injection', '', False),
     ('Cycloserine', 'capsule', '125 mg', False),
     ('Cycloserine', 'capsule', '250 mg', False),
     ('Cyclosporine', 'capsule', '25 mg', False),
@@ -268,7 +264,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Diltiazem', 'injection', '5 mg/mL', False),
     ('Dinoprostone', 'tablet', '', False),
     ('Dinoprostone', 'topical', '', False),
-    ('Diphtheria antitoxin', 'injection', '', False),
     ('Dobutamine', 'injection', '50 mg/mL', False),
     ('Dolutegravir', 'tablet', '50 mg', False),
     ('Domperidone', 'tablet', '10 mg', False),
@@ -280,8 +275,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Doxycycline', 'capsule', '100 mg', False),
     ('Doxycycline', 'liquid', '50 mg', False),
     ('Doxycycline', 'injection', '100 mg', False),
-    ('DPT vaccine', 'injection', '', False),
-    ('DPT+ Hib+ Hep B vaccine', 'injection', '', False),
     ('Efavirenz', 'tablet', '200 mg', False),
     ('Efavirenz', 'tablet', '600 mg', False),
     ('Enalapril', 'tablet', '', False),
@@ -320,7 +313,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Folic Acid', 'tablet', '1 mg', False),
     ('Folic Acid', 'tablet', '5 mg', False),
     ('Framycetin', 'topical', '1 %', False),
-    ('Fresh frozen plasma', 'injection', '', False),
     ('Furosemide', 'tablet', '40 mg', False),
     ('Furosemide', 'liquid', '10 mg/mL', False),
     ('Furosemide', 'injection', '10 mg', False),
@@ -343,7 +335,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Griseofulvin', 'tablet', '125 mg', False),
     ('Griseofulvin', 'tablet', '250 mg', False),
     ('Griseofulvin', 'tablet', '375 mg', False),
-    ('Haemodialysis fluid', 'injection', '', False),
     ('Haloperidol', 'tablet', '', False),
     ('Haloperidol', 'tablet', '5 mg', False),
     ('Haloperidol', 'injection', '5 mg/mL', False),
@@ -352,14 +343,10 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Heparin', 'injection', '5000 IU/mL', False),
     ('Heparin', 'tablet', '10 mg', False),
     ('Heparin', 'injection', '10 mg/mL', False),
-    ('Hepatitis B immunoglobulin', 'injection', '', False),
-    ('Hepatitis B vaccine', 'injection', '', False),
     ('Homatropine', 'topical', '2%', False),
-    ('Hormone releasing IUD', 'injection', '52 mg', False),
     ('Human chorionic gonadotropin', 'injection', '2000 IU', False),
     ('Human chorionic gonadotropin', 'injection', '5000 IU', False),
     ('Human chorionic gonadotropin', 'injection', '10000 IU', False),
-    ('Human normal immunoglobulin', 'injection', '', False),
     ('Hydrochlorothiazide', 'tablet', '25 mg', False),
     ('Hydrochlorothiazide', 'tablet', '50 mg', False),
     ('Hydrocortisone', 'tablet', '5 mg', False),
@@ -398,10 +385,8 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Itraconazole', 'capsule', '100 mg', False),
     ('Itraconazole', 'capsule', '200 mg', False),
     ('Itraconazole', 'liquid', '10 mg/mL', False),
-    ('IUD containing Copper', 'injection', '', False),
     ('Ivermectin', 'tablet', '6 mg', False),
     ('Ivermectin', 'tablet', '12 mg', False),
-    ('Japanese Encephalitis Vaccine', 'injection', '', False),
     ('Ketamine', 'injection', '10 mg/mL', True),
     ('Ketamine', 'injection', '50 mg/mL', True),
     ('Labetalol', 'tablet', '50 mg', False),
@@ -446,7 +431,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Magnesium sulphate', 'injection', '500 mg/mL', False),
     ('Mannitol', 'injection', '10 %', False),
     ('Mannitol', 'injection', '20 %', False),
-    ('Measles vaccine', 'injection', '', False),
     ('Mebendazole', 'tablet', '100 mg', False),
     ('Mebendazole', 'liquid', '100 mg', False),
     ('Medroxyprogesterone acetate', 'tablet', '5 mg', False),
@@ -523,7 +507,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Ondansetron', 'tablet', '4 mg', False),
     ('Ondansetron', 'liquid', '2 mg', False),
     ('Ondansetron', 'injection', '2 mg', False),
-    ('Oral poliomyelitis vaccine', 'injection', '', False),
     ('Oral rehydration salts', 'injection', '', False),
     ('Ormeloxifene (Centchroman)', 'tablet', '30 mg', False),
     ('Oxaliplatin', 'injection', '5 mg/mL', False),
@@ -542,7 +525,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Paracetamol', 'topical', '80 mg', False),
     ('Paracetamol', 'topical', '170 mg', False),
     ('Paromomycin', 'injection', '375 mg/mL', False),
-    ('Peritoneal dialysis solution', 'injection', '', False),
     ('Permethrin', 'topical', '1 %', False),
     ('Permethrin', 'topical', '5 %', False),
     ('Pheniramine', 'injection', '', False),
@@ -563,7 +545,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Pilocarpine', 'topical', '2 %', False),
     ('Pilocarpine', 'topical', '4 %', False),
     ('Piperacillin (A) + Tazobactam (B)*', 'injection', '', False),
-    ('Platelet rich plasma/ Platelet concentrates', 'injection', '', False),
     ('Podophyllin resin', 'liquid', '20 %', False),
     ('Potassium chloride', 'liquid', '500 mg', False),
     ('Potassium chloride', 'injection', '150 mg/mL', False),
@@ -594,11 +575,9 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Pyridoxine', 'tablet', '100 mg', False),
     ('Quinine', 'tablet', '300 mg', False),
     ('Quinine', 'injection', '300 mg/mL', False),
-    ('Rabies vaccine', 'injection', '', False),
     ('Raltegravir', 'tablet', '400 mg', False),
     ('Ramipril', 'tablet', '', False),
     ('Ramipril', 'tablet', '5 mg', False),
-    ('Red blood cells/ Packed RBCs', 'injection', '', False),
     ('Ribavirin', 'capsule', '200 mg', False),
     ('Riboflavin', 'tablet', '10 mg', False),
     ('Rifampicin', 'capsule', '150 mg', False),
@@ -612,7 +591,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Risperidone', 'injection', '', False),
     ('Ritonavir', 'tablet', '100 mg', False),
     ('Rituximab', 'injection', '10 mg/mL', False),
-    ('Rotavirus vaccine', 'injection', '', False),
     ('Salbutamol', 'tablet', '2 mg', False),
     ('Salbutamol', 'tablet', '4 mg', False),
     ('Salbutamol', 'liquid', '2 mg', False),
@@ -620,7 +598,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Salbutamol', 'liquid', '5 mg/mL', False),
     ('Salicylic acid', 'topical', '6 %', False),
     ('Sevoflurane', 'liquid', '', False),
-    ('Snake Venom Antiserum  a. Soluble/ liquid polyvalent  b. Lyophilized polyvalent', 'injection', '', False),
     ('Sodium bicarbonate', 'injection', '', False),
     ('Sodium chloride', 'injection', '0.9%', False),
     ('Sodium chloride', 'injection', '3%', False),
@@ -680,7 +657,6 @@ DRUGS: list[tuple[str, str, str, bool]] = [
     ('Trastuzumab', 'injection', '440 mg', False),
     ('Trihexyphenidyl', 'tablet', '2 mg', False),
     ('Tropicamide', 'injection', '1 %', False),
-    ('Tuberculin, Purified Protein derivative', 'injection', '', False),
     ('Valganciclovir', 'tablet', '', False),
     ('Valganciclovir', 'capsule', '450 mg', False),
     ('Vancomycin', 'capsule', '125 mg', False),
