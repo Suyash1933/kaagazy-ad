@@ -86,3 +86,21 @@ class DoctorListItem(BaseModel):
     status: str
     is_active: bool
     availability_schedules: List[AvailabilityScheduleResponse] = []
+    
+class DoctorRosterItem(BaseModel):
+    """Shape returned by GET /doctors/roster — everything RosterPage needs."""
+    model_config = ConfigDict(from_attributes=True)
+
+    doctor_id: UUID
+    name: str
+    specialization: str
+    department: str
+    status: str
+    is_active: bool
+    qualifications: Optional[str]
+    experience_years: Optional[int]
+    consultation_fee: Optional[int]
+    room_location: Optional[str]
+    phone: Optional[str]
+    email: Optional[str]
+    availability_schedules: List[AvailabilityScheduleResponse] = []

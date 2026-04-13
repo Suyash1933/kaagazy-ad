@@ -12,7 +12,7 @@ from app.core.utils import utcnow
 from app.modules.doctor.models import Doctor
 from app.modules.doctor.schemas import DoctorCreate, DoctorListItem, DoctorResponse, DoctorUpdate
 from app.modules.doctor.services import doctor_service
-
+from app.modules.doctor.schemas import DoctorRosterItem
 router = APIRouter()
 
 
@@ -53,6 +53,21 @@ def list_doctors(
 def list_departments(current_user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     return BaseAPIResponse(success=True, data=doctor_service.get_departments(db=db, clinic_id=current_user.clinic_id), timestamp=utcnow())
 
+@router.get("/doctors/roster", response_model=BaseAPIResponse[List[DoctorRosterItem]])
+def get_roster(
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    doctors = doctor_service.list_doctors(
+        db=db,
+        clinic_id=current_user.clinic_id,
+        is_active=True,
+    )
+    return BaseAPIResponse(
+        success=True,
+        data=[DoctorRosterItem.model_validate(d) for d in doctors],
+        timestamp=utcnow(),
+    )
 
 @router.get("/doctors/{doctor_id}", response_model=BaseAPIResponse[DoctorResponse])
 def get_doctor(doctor_id: UUID, current_user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
