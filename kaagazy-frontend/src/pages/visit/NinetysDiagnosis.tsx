@@ -863,7 +863,9 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
   };
 
   const handleSelectSuggestion = (drug: DrugSearchResult) => {
-    setForm(prev => ({ ...prev, name: `${drug.generic_name} (${drug.drug_name}) ${drug.strength}` }));
+    const brandPart = drug.drug_name !== drug.generic_name ? ` (${drug.drug_name})` : "";
+    const strengthPart = drug.strength && drug.strength !== "N/A" ? ` ${drug.strength}` : "";
+    setForm(prev => ({ ...prev, name: `${drug.generic_name}${brandPart}${strengthPart}` }));
     setSelectedDrugId(drug.drug_id);
     setSuggestions([]);
     setShowSuggestions(false);
