@@ -597,6 +597,10 @@ const RosterPage: React.FC = () => {
 
   const weekDays = getWeekDays(weekOffset);
   const weekLabel = getWeekLabel(weekDays);
+  const scheduledDayIndices = new Set(
+  rosterItems.flatMap((r) => r.availability_schedules.map((s) => s.day_of_week))
+);
+
 
   // Determine if the current user can edit a given doctor row
   const canEditDoctor = (doctorId: string) => {
@@ -796,14 +800,14 @@ const RosterPage: React.FC = () => {
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50">
                       <th className="w-36 px-4 py-3 text-left text-xs font-semibold text-slate-500">Doctor</th>
-                      {weekDays.map((d) => (
+                      {weekDays.map((d, i) => (
                         <th key={d.day} className="px-2 py-3 text-center">
-                          <div className={`text-sm font-semibold ${isToday(d.fullDate) ? "text-cyan-500" : d.isWeekend ? "text-slate-300" : "text-slate-600"}`}>
-                            {d.day}
-                          </div>
-                          <div className={`text-xs mt-0.5 ${isToday(d.fullDate) ? "text-cyan-400" : d.isWeekend ? "text-slate-300" : "text-slate-400"}`}>
-                            {d.date}
-                          </div>
+                          <div className={`text-sm font-semibold ${isToday(d.fullDate) ? "text-cyan-500" : d.isWeekend && !scheduledDayIndices.has(i) ? "text-slate-300" : "text-slate-600"}`}>
+  {d.day}
+</div>
+<div className={`text-xs mt-0.5 ${isToday(d.fullDate) ? "text-cyan-400" : d.isWeekend && !scheduledDayIndices.has(i) ? "text-slate-300" : "text-slate-400"}`}>
+  {d.date}
+</div>
                         </th>
                       ))}
                     </tr>
