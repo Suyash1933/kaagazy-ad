@@ -474,6 +474,14 @@ def _apply_migrations() -> None:
             WHERE clinic_id IS NOT NULL
         """))
 
+        # Drop legacy columns no longer in the ORM model (idempotent)
+        for col in (
+            "brand_names", "drug_class", "dosage_forms", "standard_dosages",
+            "contraindications", "common_interactions", "pregnancy_category",
+            "requires_prescription", "is_controlled",
+        ):
+            conn.execute(text(f"ALTER TABLE drug_master DROP COLUMN IF EXISTS {col}"))
+
     logger.info("Schema migrations applied")
 
 

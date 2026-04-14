@@ -18,13 +18,11 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from uuid import uuid4
-from sqlalchemy.exc import IntegrityError
 
-from app.core.db import SessionLocal, engine
-from app.core.db import Base
-from app.modules.prescription.models import DrugMaster  # noqa: F401 – ensures table exists
-
-Base.metadata.create_all(bind=engine)
+from app.core.db import SessionLocal
+from app.modules.clinic import models as _clinic_models   # noqa: F401  # type: ignore[import]
+from app.modules.user import models as _user_models       # noqa: F401  # type: ignore[import]
+from app.modules.prescription.models import DrugMaster  # noqa: F401
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Data definition — NLEM 2022 (prescribable drugs only)
@@ -679,29 +677,31 @@ DRUGS: list[tuple[str, str, str, bool]] = [
 
 
 def run() -> None:
+    from sqlalchemy import func
+
     db = SessionLocal()
     inserted = 0
     skipped  = 0
 
     try:
         for drug_name, drug_type, strength, is_controlled in DRUGS:
-            existing = (
-                db.query(DrugMaster)
+            # Dedup matches the unique index: (lower(generic_name), lower(strength)) WHERE clinic_id IS NULL
+            exists = (
+                db.query(DrugMaster.drug_id)
                 .filter(
-                    DrugMaster.generic_name.ilike(drug_name),
-                    DrugMaster.drug_type == drug_type,
-                    DrugMaster.strength.ilike(strength) if strength else DrugMaster.strength == "",
+                    func.lower(DrugMaster.generic_name) == drug_name.lower(),
+                    func.lower(DrugMaster.strength) == strength.lower(),
                     DrugMaster.clinic_id.is_(None),
                 )
                 .first()
             )
-            if existing:
+            if exists:
                 skipped += 1
                 continue
 
-            drug = DrugMaster(
+            db.add(DrugMaster(
                 drug_id=uuid4(),
-                drug_name=drug_name,        # using generic name as display name
+                drug_name=drug_name,
                 generic_name=drug_name,
                 drug_type=drug_type,
                 manufacturer=None,
@@ -710,15 +710,10 @@ def run() -> None:
                 is_controlled_substance=is_controlled,
                 clinic_id=None,
                 is_active=True,
-            )
-            db.add(drug)
+            ))
             inserted += 1
-
-            if inserted % 100 == 0:
-                try:
-                    db.flush()
-                except IntegrityError:
-                    db.rollback()
+            if inserted % 50 == 0:
+                db.flush()
 
         db.commit()
         print(f"Done — inserted {inserted}, skipped {skipped} (duplicates).")
