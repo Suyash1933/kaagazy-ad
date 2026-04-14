@@ -18,6 +18,14 @@ from app.modules.user.schemas import UserRole
 # main DATABASE_URL so tests run against a local throwaway database.
 _TEST_DATABASE_URL = re.sub(r"/[^/]+$", "/kaagazy_test", settings.DATABASE_URL)
 
+# Safety guard: refuse to run if the derived URL doesn't target kaagazy_test.
+# A malformed DATABASE_URL (e.g. with query params) could cause the regex to
+# fail silently and point DROP SCHEMA CASCADE at the dev/prod database.
+assert "kaagazy_test" in _TEST_DATABASE_URL, (
+    f"Refusing to run tests against non-test database: {_TEST_DATABASE_URL}. "
+    "Check that DATABASE_URL in .env points to a kaagazy_* database."
+)
+
 engine = create_engine(_TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
