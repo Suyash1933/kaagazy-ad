@@ -679,12 +679,23 @@ DRUGS: list[tuple[str, str, str, bool]] = [
 def run() -> None:
     from sqlalchemy import func
 
+    # Pre-deduplicate by (generic_name, strength) to match the unique index.
+    # If the same drug appears as both tablet and injection with the same strength,
+    # keep only the first occurrence.
+    seen: set[tuple[str, str]] = set()
+    deduped: list[tuple[str, str, str, bool]] = []
+    for entry in DRUGS:
+        key = (entry[0].lower(), entry[2].lower())
+        if key not in seen:
+            seen.add(key)
+            deduped.append(entry)
+
     db = SessionLocal()
     inserted = 0
     skipped  = 0
 
     try:
-        for drug_name, drug_type, strength, is_controlled in DRUGS:
+        for drug_name, drug_type, strength, is_controlled in deduped:
             # Dedup matches the unique index: (lower(generic_name), lower(strength)) WHERE clinic_id IS NULL
             exists = (
                 db.query(DrugMaster.drug_id)
