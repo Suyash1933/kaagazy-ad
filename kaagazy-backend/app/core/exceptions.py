@@ -6,7 +6,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
-from app.core.domain_errors import DomainError
+from app.core.domain_errors import (
+    AuthenticationError,
+    ConflictError,
+    DomainError,
+    DomainValidationError,
+    ForbiddenError,
+    NotFoundError,
+)
 from app.core.constants import HTTP_ERROR_CODE, HTTP_STATUS_TO_CODE, INTERNAL_SERVER_ERROR_CODE
 from app.core.responses import BaseAPIResponse, ErrorDetail, ErrorResponse
 
@@ -40,16 +47,28 @@ async def validation_exception_handler(
     """Normalize Pydantic validation errors into the standard error envelope."""
     errors = exc.errors()
     first = errors[0] if errors else {}
-    field = " -> ".join(str(loc) for loc in first.get("loc", []))
+    # Build a human-readable field path, skipping the leading 'body' loc
+    raw_locs = [str(loc) for loc in first.get("loc", [])]
+    display_locs = raw_locs[1:] if raw_locs and raw_locs[0] == "body" else raw_locs
+    field = " → ".join(raw_locs)
+    display_field = " → ".join(display_locs) if display_locs else field
     value = first.get("input")
-    message = first.get("msg", "Validation error")
+    base_message = first.get("msg", "Validation error")
+
+    # Include field in message so the frontend toast shows which field failed
+    message = f"{base_message}: {display_field}" if display_field else base_message
 
     if len(errors) > 1:
         message = f"{message} (and {len(errors) - 1} more error(s))"
 
     logger.warning(
         "Validation error",
-        extra={"field": field, "error_count": len(errors), "path": request.url.path},
+        extra={
+            "field": field,
+            "error_count": len(errors),
+            "path": request.url.path,
+            "errors": [{"loc": e.get("loc"), "msg": e.get("msg"), "type": e.get("type")} for e in errors],
+        },
     )
 
     return _make_error_response(
@@ -132,7 +151,16 @@ async def domain_error_handler(request: Request, exc: DomainError) -> JSONRespon
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    """Attach all custom exception handlers to the FastAPI application."""
+    """Attach all custom exception handlers to the FastAPI application.
+
+    Registration order matters: subclasses must be registered before the base
+    DomainError handler, otherwise FastAPI matches the base class first.
+    """
+    app.add_exception_handler(NotFoundError, domain_error_handler)
+    app.add_exception_handler(ConflictError, domain_error_handler)
+    app.add_exception_handler(ForbiddenError, domain_error_handler)
+    app.add_exception_handler(AuthenticationError, domain_error_handler)
+    app.add_exception_handler(DomainValidationError, domain_error_handler)
     app.add_exception_handler(DomainError, domain_error_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(HTTPException, http_exception_handler)

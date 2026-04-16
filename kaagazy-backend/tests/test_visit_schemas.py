@@ -247,7 +247,6 @@ class TestVitalsCreateSchema:
             weight_unit=WeightUnit.KG,
             height=Decimal("175.00"),
             height_unit=HeightUnit.CM,
-            notes="Patient appears well",
         )
         assert vitals.blood_pressure_systolic == 120
         assert vitals.temperature == Decimal("98.6")
@@ -291,7 +290,6 @@ class TestVitalsUpdateSchema:
         update = VitalsUpdate(
             blood_pressure_systolic=130,
             blood_pressure_diastolic=85,
-            notes="BP slightly elevated",
         )
         assert update.blood_pressure_systolic == 130
         assert update.heart_rate is None
@@ -332,7 +330,6 @@ class TestVitalsResponseSchema:
             bmi=Decimal("23.0"),
             recorded_at=now,
             recorded_by=uuid4(),
-            notes="All vitals normal",
         )
         assert response.bmi == Decimal("23.0")
         assert response.recorded_by is not None
@@ -347,4 +344,3 @@ class TestVitalsResponseSchema:
         assert response.blood_pressure_systolic is None
         assert response.bmi is None
         assert response.recorded_by is None
-        assert response.notes is None

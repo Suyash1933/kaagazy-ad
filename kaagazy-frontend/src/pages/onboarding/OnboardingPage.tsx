@@ -1,9 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  fetchUserAttributes,
-  updateUserAttributes,
-} from "aws-amplify/auth";
+import { fetchAuthSession } from "aws-amplify/auth";
 import AuthLayout from "../../layouts/AuthLayout";
 
 type Step = "who" | "what";
@@ -38,13 +35,14 @@ const OnboardingPage: React.FC = () => {
 
     const loadAttributes = async () => {
       try {
-        const attrs = await fetchUserAttributes();
+        const session = await fetchAuthSession();
+        const claims = session.tokens?.idToken?.payload;
 
         if (cancelled) return;
 
-        const fullName = (attrs.name as string | undefined) ?? "";
-        const email = (attrs.email as string | undefined) ?? "";
-        const roleAttr = attrs["custom:role"] as string | undefined;
+        const fullName = (claims?.name as string | undefined) ?? "";
+        const email = (claims?.email as string | undefined) ?? "";
+        const roleAttr = claims?.["custom:role"] as string | undefined;
 
         setProfile(prev => ({
           ...prev,
@@ -119,12 +117,11 @@ const OnboardingPage: React.FC = () => {
         JSON.stringify(storedProfile)
       );
 
-      // Mark onboarding as complete in Cognito
-      await updateUserAttributes({
-        userAttributes: { "custom:onboarding_complete": "true" },
-      });
-
-      // Later we can also persist the full profile to backend here (AppSync / API)
+      // Mark onboarding as complete locally (keyed by user ID)
+      // Will move to backend users table later
+      const { getCurrentUser } = await import("aws-amplify/auth");
+      const user = await getCurrentUser();
+      localStorage.setItem(`kaagazy_onboarding_complete_${user.userId}`, "true");
 
       navigate("/dashboard", { replace: true });
     } catch (err: any) {

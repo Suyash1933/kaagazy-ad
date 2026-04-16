@@ -3,15 +3,19 @@ from uuid import UUID, uuid4
 import boto3
 
 from app.core.config import settings
-from app.core.constants import CLINIC_PATH_PREFIX, DOC_FIELDS, DUMMY_PATH_PREFIX, S3_PUT_OPERATION
+from app.core.constants import (
+    CLINIC_PATH_PREFIX,
+    DOC_FIELDS,
+    DUMMY_PATH_PREFIX,
+    PRESIGNED_URL_EXPIRY_SECONDS,
+    S3_PUT_OPERATION,
+)
 
-# Internal S3 filename segments — only StorageService needs to know these names.
 _DOC_NAMES = ["aadhar", "medical_registration", "medical_degree", "experience"]
 
 
 class StorageService:
-    DOC_FIELDS = DOC_FIELDS  # expose for callers that still reference storage_service.DOC_FIELDS
-    PRESIGNED_EXPIRY = 900  # 15 min
+    DOC_FIELDS = DOC_FIELDS
 
     def _s3(self):
         kwargs: dict = {"region_name": settings.S3_REGION}
@@ -28,7 +32,7 @@ class StorageService:
                 self._s3().generate_presigned_url(
                     S3_PUT_OPERATION,
                     Params={"Bucket": settings.S3_BUCKET_NAME, "Key": s3_key},
-                    ExpiresIn=self.PRESIGNED_EXPIRY,
+                    ExpiresIn=PRESIGNED_URL_EXPIRY_SECONDS,
                 )
                 if settings.S3_ENABLED else None
             )
@@ -59,3 +63,4 @@ class StorageService:
 
 
 storage_service = StorageService()
+

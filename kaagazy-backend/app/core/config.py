@@ -1,5 +1,9 @@
+from pathlib import Path
 from pydantic_settings import BaseSettings
 from typing import Optional
+
+# Always resolve .env relative to this file (works from any cwd)
+_ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
 
 
 class Settings(BaseSettings):
@@ -33,6 +37,20 @@ class Settings(BaseSettings):
     # Logging
     LOG_LEVEL: str = "INFO"
 
+    # Display-ID XOR salts (32-bit). Override per deployment.
+    PATIENT_ID_SALT: int = 0x5A3F1C2B
+    DOCTOR_ID_SALT:  int = 0x7B3E2A1F
+
+    @property
+    def db_url(self) -> str:
+        """DATABASE_URL with sslmode=require appended for non-local environments."""
+        url = self.DATABASE_URL
+        if self.ENVIRONMENT not in ("local", "development", "test"):
+            separator = "&" if "?" in url else "?"
+            if "sslmode" not in url:
+                url = f"{url}{separator}sslmode=require"
+        return url
+
     @property
     def cognito_issuer_url(self) -> str:
         region = self.AWS_COGNITO_REGION or self.AWS_REGION
@@ -43,7 +61,7 @@ class Settings(BaseSettings):
         return f"{self.cognito_issuer_url}/.well-known/jwks.json"
 
     class Config:
-        env_file = ".env"
+        env_file = str(_ENV_FILE)
         case_sensitive = True
         extra = "ignore"
 
