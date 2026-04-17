@@ -7,11 +7,20 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.core.constants import ROLE_DOCTOR
+from app.modules.visit.enums import VisitStatus
 from app.modules.visit.models import Visit, Vitals
 
 
 def get_visit_by_id(db: Session, visit_id: UUID) -> Optional[Visit]:
     return db.query(Visit).filter(Visit.visit_id == visit_id).first()
+
+
+def get_patient_clinic_id(db: Session, patient_id: UUID) -> Optional[UUID]:
+    """Return the clinic_id for a patient, or None if the patient doesn't exist."""
+    from app.modules.patient.models import Patient
+
+    row = db.query(Patient.clinic_id).filter(Patient.patient_id == patient_id).first()
+    return row.clinic_id if row is not None else None
 
 
 def patient_exists(db: Session, patient_id: UUID) -> bool:
@@ -51,7 +60,8 @@ def create_vitals(db: Session, vitals: Vitals) -> Vitals:
     return vitals
 
 
-def update_visit_soap(db: Session, visit: Visit, updates: dict) -> Visit:
+def update_visit_fields(db: Session, visit: Visit, updates: dict) -> Visit:
+    """Apply a dict of field updates to a Visit row (operates on visits table)."""
     for key, value in updates.items():
         setattr(visit, key, value)
     db.flush()
@@ -77,8 +87,6 @@ def upsert_vitals(db: Session, visit_id: UUID, updates: dict, recorded_by: UUID)
 def finalize_visit(
     db: Session, visit: Visit, finalized_by: UUID, finalized_at: datetime
 ) -> Visit:
-    from app.modules.visit.schemas import VisitStatus
-
     visit.status = VisitStatus.FINALIZED
     visit.finalized_by = finalized_by
     visit.finalized_at = finalized_at
