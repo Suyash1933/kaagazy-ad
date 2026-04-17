@@ -27,6 +27,8 @@ class UserService:
         take priority over any email-derived placeholder stored in the DB.
         """
         user = user_repo.get_by_id(db, user_id)
+        if not user and email:
+            user = db.query(User).filter(User.email == email).first()
         if user:
             if not user.email and email:
                 user.email = email

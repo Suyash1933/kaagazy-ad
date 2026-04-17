@@ -10,10 +10,11 @@ from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
 from app.core.utils import utcnow
 from app.modules.doctor.models import Doctor
-from app.modules.doctor.schemas import DoctorCreate, DoctorListItem, DoctorResponse, DoctorUpdate
+from app.modules.doctor.schemas import DoctorCreate, DoctorListItem, DoctorResponse, DoctorUpdate, DoctorStatusUpdate
 from app.modules.doctor.services import doctor_service
 from app.modules.doctor.schemas import DoctorRosterItem
 router = APIRouter()
+
 
 
 def _require_same_clinic(doctor: Doctor, clinic_id: Optional[UUID]) -> None:
@@ -87,6 +88,22 @@ def update_doctor(doctor_id: UUID, doctor_in: DoctorUpdate, current_user: Curren
     _require_same_clinic(existing, current_user.clinic_id)
     doctor = doctor_service.update_doctor(db=db, doctor_id=doctor_id, data=doctor_in)
     return BaseAPIResponse(success=True, data=DoctorResponse.model_validate(doctor), timestamp=utcnow())
+
+@router.patch("/doctors/{doctor_id}/status", response_model=BaseAPIResponse[DoctorResponse])
+def update_doctor_status(
+    doctor_id: UUID,
+    status_in: DoctorStatusUpdate,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _require_admin(current_user)
+    existing = doctor_service.get_doctor(db=db, doctor_id=doctor_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Doctor not found")
+    _require_same_clinic(existing, current_user.clinic_id)
+    doctor = doctor_service.update_doctor(db=db, doctor_id=doctor_id, data=DoctorUpdate(status=status_in.status))
+    return BaseAPIResponse(success=True, data=DoctorResponse.model_validate(doctor), timestamp=utcnow())
+
 
 @router.delete("/doctors/{doctor_id}", response_model=BaseAPIResponse[dict], status_code=200)
 def delete_doctor(
