@@ -37,6 +37,15 @@ export const ROUTES = {
   DOCTORS:       "/doctors",
   DOCTOR:        (id: string) => `/doctors/${id}`,
   DOCTOR_STATS:  "/doctors/stats",
+  SLOTS:               "/slots",
+APPOINTMENTS:        "/appointments",
+APPOINTMENT:         (id: string) => `/appointments/${id}`,
+APPOINTMENT_CONFIRM: (id: string) => `/appointments/${id}/confirm`,
+APPOINTMENT_CANCEL:  (id: string) => `/appointments/${id}/cancel`,
+APPOINTMENT_RESCHEDULE: (id: string) => `/appointments/${id}/reschedule`,
+APPOINTMENT_CHECKIN: (id: string) => `/appointments/${id}/checkin`,
+APPOINTMENT_COMPLETE: (id: string) => `/appointments/${id}/complete`,
+APPOINTMENT_NOSHOW:  (id: string) => `/appointments/${id}/no-show`,
 } as const;
 
 // ─── Dev seed identifiers ─────────────────────────────────────────────────────

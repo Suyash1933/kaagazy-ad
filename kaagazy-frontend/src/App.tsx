@@ -24,13 +24,17 @@ import PatientPage from "./pages/patients/PatientPage";
 import VitalsTrendPage from "./pages/vitals/VitalsTrendPage";
 import { AddPatientProvider, useAddPatient } from "./contexts/AddPatientContext";
 import { AddDoctorProvider, useAddDoctor } from "./contexts/AddDoctorContext";
+import { BookAppointmentProvider, useBookAppointment } from "./contexts/BookAppointmentContext";
 import { AddPatientModal } from "./components/patients";
 import { AddDoctorModal } from "./components/doctors";
+import { BookAppointmentModal } from "./components/appointments";
 import DoctorListPage from "./pages/doctors/DoctorListPage";
+import AppointmentsPage from "./pages/appointments/AppointmentsPage";
 
 const GlobalModals: React.FC = () => {
   const { isAddPatientModalOpen, closeAddPatientModal } = useAddPatient();
   const { isAddDoctorModalOpen, closeAddDoctorModal } = useAddDoctor();
+  const { isBookAppointmentModalOpen, closeBookAppointmentModal } = useBookAppointment();
   return (
     <>
       <AddPatientModal
@@ -43,57 +47,65 @@ const GlobalModals: React.FC = () => {
         onClose={closeAddDoctorModal}
         onSuccess={() => window.dispatchEvent(new Event("doctorCreated"))}
       />
+      <BookAppointmentModal
+        isOpen={isBookAppointmentModalOpen}
+        onClose={closeBookAppointmentModal}
+        onSuccess={() => window.dispatchEvent(new Event("appointmentCreated"))}
+      />
     </>
   );
 };
 
 const App: React.FC = () => {
   return (
-    <AddDoctorProvider>
-      <AddPatientProvider>
-        <BrowserRouter>
-          <ToastContainer position="top-right" autoClose={3000} />
-          <GlobalModals />
-          <Routes>
-            {/* Public routes */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignUpPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route element={<RequireAuthenticated />}>
-              <Route path="/auth/role" element={<RoleSelectionPage />} />
-            </Route>
+    <BookAppointmentProvider>
+      <AddDoctorProvider>
+        <AddPatientProvider>
+          <BrowserRouter>
+            <ToastContainer position="top-right" autoClose={3000} />
+            <GlobalModals />
+            <Routes>
+              {/* Public routes */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignUpPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route element={<RequireAuthenticated />}>
+                <Route path="/auth/role" element={<RoleSelectionPage />} />
+              </Route>
 
-            <Route element={<RequireAuth />}>
-              <Route
-                path="/onboarding"
-                element={<Navigate to="/onboarding/clinic-details" replace />}
-              />
-              <Route path="/onboarding/clinic-details" element={<ClinicDetailsPage />} />
-              <Route path="/onboarding/documents" element={<DocumentUploadPage />} />
-              <Route
-                path="/onboarding/email-verification"
-                element={<EmailVerificationPage />}
-              />
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/soap-diagnosis-pad" element={<SoapDiagnosisPad />} />
-              <Route path="/90sdiagnosis" element={<NinetysDiagnosis />} />
-              <Route path="/continue-diagnosis" element={<ContinueDiagnosis />} />
-              <Route path="/diagnosis-complete" element={<DiagnosisComplete />} />
-              <Route path="/roster" element={<RosterPage />} />
-              <Route path="/start-visit" element={<StartVisitPage />} />
-              <Route path="/patients" element={<PatientListPage />} />
-              <Route path="/patients/:id" element={<PatientPage />} />
-              <Route path="/vitals/trend" element={<VitalsTrendPage />} />
-              {/* TODO(API): /doctors requires admin role — add RequireAdmin guard in Phase 3 */}
-              <Route path="/doctors" element={<DoctorListPage />} />
-            </Route>
+              <Route element={<RequireAuth />}>
+                <Route
+                  path="/onboarding"
+                  element={<Navigate to="/onboarding/clinic-details" replace />}
+                />
+                <Route path="/onboarding/clinic-details" element={<ClinicDetailsPage />} />
+                <Route path="/onboarding/documents" element={<DocumentUploadPage />} />
+                <Route
+                  path="/onboarding/email-verification"
+                  element={<EmailVerificationPage />}
+                />
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/soap-diagnosis-pad" element={<SoapDiagnosisPad />} />
+                <Route path="/90sdiagnosis" element={<NinetysDiagnosis />} />
+                <Route path="/continue-diagnosis" element={<ContinueDiagnosis />} />
+                <Route path="/diagnosis-complete" element={<DiagnosisComplete />} />
+                <Route path="/roster" element={<RosterPage />} />
+                <Route path="/start-visit" element={<StartVisitPage />} />
+                <Route path="/patients" element={<PatientListPage />} />
+                <Route path="/patients/:id" element={<PatientPage />} />
+                <Route path="/vitals/trend" element={<VitalsTrendPage />} />
+                {/* TODO(API): /doctors requires admin role — add RequireAdmin guard in Phase 3 */}
+                <Route path="/doctors" element={<DoctorListPage />} />
+                <Route path="/appointments" element={<AppointmentsPage />} />
+              </Route>
 
-            <Route path="/" element={<Navigate to="/login" replace />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </AddPatientProvider>
-    </AddDoctorProvider>
+              <Route path="/" element={<Navigate to="/login" replace />} />
+              <Route path="*" element={<Navigate to="/login" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </AddPatientProvider>
+      </AddDoctorProvider>
+    </BookAppointmentProvider>
   );
 };
 
