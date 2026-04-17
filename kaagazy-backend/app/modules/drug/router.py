@@ -26,7 +26,7 @@ def _now() -> datetime:
     summary="Fuzzy autocomplete search over drug_name and generic_name",
 )
 def search_drugs(
-    q: str = Query(default="", description="Search term (brand or generic name)"),
+    q: str = Query(default="", min_length=3, description="Search term — minimum 3 characters (brand or generic name)"),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[list[DrugSearchResult]]:
@@ -48,6 +48,7 @@ def create_drug(
     result = drug_service.create(
         db,
         data=data,
+        actor_user_id=current_user.user_id,
         actor_role=current_user.role,
         actor_clinic_id=current_user.clinic_id,
     )
@@ -83,6 +84,7 @@ def update_drug(
         db,
         drug_id=drug_id,
         data=data,
+        actor_user_id=current_user.user_id,
         actor_role=current_user.role,
         actor_clinic_id=current_user.clinic_id,
     )
@@ -102,6 +104,7 @@ def delete_drug(
     drug_service.delete(
         db,
         drug_id=drug_id,
+        actor_user_id=current_user.user_id,
         actor_role=current_user.role,
         actor_clinic_id=current_user.clinic_id,
     )

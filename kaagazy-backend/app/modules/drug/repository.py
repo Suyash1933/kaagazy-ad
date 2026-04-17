@@ -24,7 +24,9 @@ def search_drugs(
     Results scoped to: global drugs (clinic_id IS NULL) + this clinic's custom drugs.
     """
     q = q.strip()
-    if not q:
+    # pg_trgm similarity is meaningless on 1–2 char queries and causes near-full-table
+    # scans.  Require at least 3 chars; the router should enforce the same minimum.
+    if len(q) < 3:
         return []
 
     prefix = f"{q}%"
@@ -105,6 +107,8 @@ def get_duplicate(
 
 def create_drug(db: Session, drug: DrugMaster) -> DrugMaster:
     db.add(drug)
+    # flush() writes to the DB transaction buffer so the caller can inspect
+    # generated values (e.g. drug_id) before committing.  The service owns commit().
     db.flush()
     return drug
 
@@ -112,13 +116,13 @@ def create_drug(db: Session, drug: DrugMaster) -> DrugMaster:
 def update_drug(db: Session, drug: DrugMaster, updates: dict) -> DrugMaster:
     for key, value in updates.items():
         setattr(drug, key, value)
-    db.flush()
+    db.flush()  # service owns commit()
     return drug
 
 
 def delete_drug(db: Session, drug: DrugMaster) -> None:
     drug.is_active = False
-    db.flush()
+    db.flush()  # service owns commit()
 
 
 def list_drugs(

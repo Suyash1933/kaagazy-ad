@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -474,19 +475,31 @@ def _apply_migrations() -> None:
             WHERE clinic_id IS NOT NULL
         """))
 
-        # Drop legacy columns no longer in the ORM model (idempotent)
-        for col in (
+        # Drop legacy columns no longer in the ORM model (idempotent).
+        # SAFETY: column names below are hardcoded string literals defined in this
+        # function — they are NOT derived from user input, so there is no injection
+        # risk.  Do not make this list dynamic without adding an allowlist check.
+        _LEGACY_DRUG_COLS = (
             "brand_names", "drug_class", "dosage_forms", "standard_dosages",
             "contraindications", "common_interactions", "pregnancy_category",
             "requires_prescription", "is_controlled",
-        ):
+        )
+        _ALLOWED_COL_RE = re.compile(r"^[a-z_]+$")
+        for col in _LEGACY_DRUG_COLS:
+            if not _ALLOWED_COL_RE.match(col):
+                raise ValueError(f"Unexpected column name in migration allowlist: {col!r}")
             conn.execute(text(f"ALTER TABLE drug_master DROP COLUMN IF EXISTS {col}"))
 
     logger.info("Schema migrations applied")
 
 
 def _apply_concurrent_indexes() -> None:
-    """Create performance indexes using AUTOCOMMIT (CONCURRENTLY cannot run in a transaction)."""
+    """Create performance indexes using AUTOCOMMIT (CONCURRENTLY cannot run in a transaction).
+
+    All index names, table names, and column expressions in _INDEXES / _GIN_INDEXES are
+    hardcoded string literals defined in this function — not user-supplied.  Do not
+    make them dynamic without adding allowlist validation (same pattern as _apply_migrations).
+    """
     _INDEXES = [
         ("idx_patient_contact",     "patients",              "contact_number"),
         ("idx_patient_name",        "patients",              "last_name, first_name"),
@@ -540,7 +553,12 @@ def _apply_concurrent_indexes() -> None:
 
 
 def _seed_reference_data() -> None:
-    """Seed global reference data on first boot (or after a test DB wipe). Idempotent."""
+    """Seed global reference data on first boot (or after a test DB wipe). Idempotent.
+
+    Runs on every startup via the lifespan handler but skips immediately when
+    global drug rows already exist (single COUNT(*) query).  The actual seed
+    (~700 NLEM 2022 drugs) takes ~2 s on first run; repeat startups are negligible.
+    """
     from app.modules.prescription.models import DrugMaster
     from app.core.db import SessionLocal
 

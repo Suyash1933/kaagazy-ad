@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
+from app.core.audit import write_audit_log
 from app.core.domain_errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.error_messages import (
     DRUG_DUPLICATE,
@@ -52,6 +53,7 @@ class DrugService:
         self,
         db: Session,
         data: DrugCreate,
+        actor_user_id: UUID,
         actor_role: str,
         actor_clinic_id: Optional[UUID],
     ) -> DrugResponse:
@@ -86,6 +88,14 @@ class DrugService:
         repository.create_drug(db, drug)
         db.commit()
         db.refresh(drug)
+        write_audit_log(
+            db,
+            user_id=actor_user_id,
+            action="drug.create",
+            resource_type="drug",
+            resource_id=str(drug.drug_id),
+            detail=f"Created drug '{drug.drug_name}' ({drug.generic_name} {drug.strength})",
+        )
         return DrugResponse.model_validate(drug)
 
     def update(
@@ -93,6 +103,7 @@ class DrugService:
         db: Session,
         drug_id: UUID,
         data: DrugUpdate,
+        actor_user_id: UUID,
         actor_role: str,
         actor_clinic_id: Optional[UUID],
     ) -> DrugResponse:
@@ -130,12 +141,21 @@ class DrugService:
         repository.update_drug(db, drug, updates)
         db.commit()
         db.refresh(drug)
+        write_audit_log(
+            db,
+            user_id=actor_user_id,
+            action="drug.update",
+            resource_type="drug",
+            resource_id=str(drug.drug_id),
+            detail=f"Updated drug '{drug.drug_name}'; fields changed: {list(updates.keys())}",
+        )
         return DrugResponse.model_validate(drug)
 
     def delete(
         self,
         db: Session,
         drug_id: UUID,
+        actor_user_id: UUID,
         actor_role: str,
         actor_clinic_id: Optional[UUID],
     ) -> None:
@@ -151,6 +171,14 @@ class DrugService:
 
         repository.delete_drug(db, drug)
         db.commit()
+        write_audit_log(
+            db,
+            user_id=actor_user_id,
+            action="drug.delete",
+            resource_type="drug",
+            resource_id=str(drug_id),
+            detail=f"Soft-deleted drug '{drug.drug_name}' ({drug.generic_name} {drug.strength})",
+        )
 
 
 drug_service = DrugService()
