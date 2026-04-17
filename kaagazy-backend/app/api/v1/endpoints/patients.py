@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user, CurrentUser
+from app.core.audit import write_audit_log
 from app.core.compliance_audit import write_compliance_log
 from app.core.constants import (
     ACCESS_DENIED_DETAIL,
@@ -56,6 +57,12 @@ def create_patient(
     patient_in.clinic_id = current_user.clinic_id
     patient = patient_service.create_patient_full(
         db=db, data=patient_in, created_by=current_user.user_id
+    )
+    write_audit_log(
+        db, user_id=current_user.user_id,
+        action="CREATE", resource_type="patient",
+        resource_id=str(patient.patient_id),
+        detail=f"Patient created: {patient.first_name} {patient.last_name}",
     )
     return BaseAPIResponse(success=True, data=patient, timestamp=utcnow())
 
@@ -137,6 +144,12 @@ def update_patient(
     patient = patient_service.update_patient_by_tables(
         db=db, patient_id=patient_id, data=patient_in
     )
+    write_audit_log(
+        db, user_id=current_user.user_id,
+        action="UPDATE", resource_type="patient",
+        resource_id=str(patient_id),
+        detail="Patient record updated",
+    )
     return BaseAPIResponse(success=True, data=patient, timestamp=utcnow())
 
 
@@ -151,4 +164,10 @@ def delete_patient(
 ):
     _require_patient_clinic(db, patient_id, current_user.clinic_id)
     patient = patient_service.delete_patient(db=db, patient_id=patient_id)
+    write_audit_log(
+        db, user_id=current_user.user_id,
+        action="DELETE", resource_type="patient",
+        resource_id=str(patient_id),
+        detail="Patient soft-deleted",
+    )
     return BaseAPIResponse(success=True, data=patient, timestamp=utcnow())

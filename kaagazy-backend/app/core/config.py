@@ -42,6 +42,16 @@ class Settings(BaseSettings):
     DOCTOR_ID_SALT:  int = 0x7B3E2A1F
 
     @property
+    def db_url(self) -> str:
+        """DATABASE_URL with sslmode=require appended for non-local environments."""
+        url = self.DATABASE_URL
+        if self.ENVIRONMENT not in ("local", "development", "test"):
+            separator = "&" if "?" in url else "?"
+            if "sslmode" not in url:
+                url = f"{url}{separator}sslmode=require"
+        return url
+
+    @property
     def cognito_issuer_url(self) -> str:
         region = self.AWS_COGNITO_REGION or self.AWS_REGION
         return f"https://cognito-idp.{region}.amazonaws.com/{self.AWS_COGNITO_USER_POOL_ID}"

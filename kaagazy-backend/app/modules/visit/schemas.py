@@ -8,25 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
-# ══════════════════════════════════════════════════════════════════════════════
-# VISIT
-# ══════════════════════════════════════════════════════════════════════════════
-
-
-class VisitStatus(str, Enum):
-    DRAFT = "Draft"
-    FINALIZED = "Finalized"
-    CANCELLED = "Cancelled"
-
-
-class VisitType(str, Enum):
-    """Categorises the clinical encounter type."""
-    OPD = "OPD"                    # Out-Patient Department
-    IPD = "IPD"                    # In-Patient Department
-    EMERGENCY = "Emergency"
-    FOLLOW_UP = "Follow-up"
-    TELECONSULT = "Teleconsult"
+from app.modules.visit.enums import VisitStatus, VisitType  # noqa: F401 — re-exported
 
 
 class VisitCreate(BaseModel):
