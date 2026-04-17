@@ -125,7 +125,7 @@ def _base64url_decode(s: str) -> bytes:
     return base64.urlsafe_b64decode(s)
 
 
-def verify_cognito_token(token: str) -> tuple[UUID, str, str]:
+def verify_cognito_token(token: str) -> tuple[UUID, str, str, str, str]:
     """
     Verify a Cognito JWT (access or ID token) and return (user_id, email, role).
 
@@ -144,7 +144,7 @@ def verify_cognito_token(token: str) -> tuple[UUID, str, str]:
         raise unauthorized("Invalid token")
 
 
-def _verify_cognito_token_inner(token: str) -> tuple[UUID, str, str]:
+def _verify_cognito_token_inner(token: str) -> tuple[UUID, str, str, str, str]:
     """Inner implementation — any unexpected exception bubbles up to the wrapper."""
     # ── Step 1: Parse the token header to get the key ID ──────────────────
     try:
@@ -235,4 +235,15 @@ def _verify_cognito_token_inner(token: str) -> tuple[UUID, str, str]:
     # custom:role — only in ID tokens
     role = payload.get("custom:role", "")
 
-    return user_id, email, role
+    # given_name / family_name — set during Cognito signup; present in ID tokens.
+    # Falls back to splitting the 'name' claim if the individual fields are absent.
+    given_name  = payload.get("given_name", "").strip()
+    family_name = payload.get("family_name", "").strip()
+    if not given_name and not family_name:
+        full = payload.get("name", "").strip()
+        if full:
+            parts = full.split(None, 1)
+            given_name  = parts[0]
+            family_name = parts[1] if len(parts) > 1 else ""
+
+    return user_id, email, role, given_name, family_name

@@ -13,6 +13,9 @@ from pydantic import (
     model_validator,
 )
 
+from app.core import patient_id as _pid
+from app.core.config import settings
+
 from app.core.validators import AadharNumber, PhoneNumber
 
 
@@ -26,6 +29,14 @@ class AllergySeverity(str, Enum):
     MILD = "Mild"
     MODERATE = "Moderate"
     SEVERE = "Severe"
+    LIFE_THREATENING = "Life-Threatening"
+
+
+class AllergyReactionType(str, Enum):
+    DRUG = "Drug"
+    FOOD = "Food"
+    ENVIRONMENTAL = "Environmental"
+    CONTACT = "Contact"
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -66,6 +77,7 @@ class PatientUpdate(BaseModel):
 class PatientResponse(BaseModel):
     patient_id: UUID
     clinic_id: UUID
+    patient_no: Optional[int] = None
     title: Optional[str] = None
     first_name: str
     last_name: str
@@ -88,6 +100,13 @@ class PatientResponse(BaseModel):
     @property
     def name(self) -> str:
         return f"{self.first_name} {self.last_name}"
+
+    @computed_field
+    @property
+    def display_id(self) -> str:
+        if self.patient_no is None:
+            return "PAT-??????"
+        return _pid.encode(self.patient_no, settings.PATIENT_ID_SALT)
 
     model_config = ConfigDict(from_attributes=True, arbitrary_types_allowed=True)
 
@@ -236,6 +255,7 @@ class EmergencyContactResponse(BaseModel):
 class AllergyCreate(BaseModel):
     allergen: str = Field(..., max_length=100)
     severity: AllergySeverity
+    reaction_type: Optional[AllergyReactionType] = None
     reaction: Optional[str] = Field(None, max_length=255)
     verified_date: Optional[date] = None
     notes: Optional[str] = None
@@ -244,6 +264,7 @@ class AllergyCreate(BaseModel):
 class AllergyUpdate(BaseModel):
     allergen: Optional[str] = Field(None, max_length=100)
     severity: Optional[AllergySeverity] = None
+    reaction_type: Optional[AllergyReactionType] = None
     reaction: Optional[str] = Field(None, max_length=255)
     verified_date: Optional[date] = None
     notes: Optional[str] = None
@@ -254,13 +275,28 @@ class AllergyResponse(BaseModel):
     patient_id: UUID
     allergen: str
     severity: AllergySeverity
+    reaction_type: Optional[AllergyReactionType] = None
     reaction: Optional[str] = None
     verified_date: Optional[date] = None
     notes: Optional[str] = None
     created_at: datetime
     created_by: Optional[UUID] = None
 
+    @computed_field
+    @property
+    def is_life_threatening(self) -> bool:
+        return self.severity == AllergySeverity.LIFE_THREATENING
+
     model_config = ConfigDict(from_attributes=True)
+
+
+class DrugAllergyCheckRequest(BaseModel):
+    drug_name: str = Field(..., min_length=1, max_length=100)
+
+
+class DrugAllergyCheckResponse(BaseModel):
+    has_conflict: bool
+    conflicts: list[AllergyResponse]
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -414,7 +450,7 @@ class PatientMediaResponse(BaseModel):
 
 class PatientFullCreate(BaseModel):
     # Core (required)
-    clinic_id: UUID
+    clinic_id: Optional[UUID] = None  # set server-side from current_user.clinic_id
     first_name: str = Field(..., max_length=50)
     last_name: str = Field(..., max_length=50)
     date_of_birth: date
@@ -528,6 +564,7 @@ class PatientPatchUpdate(BaseModel):
 class PatientFullResponse(BaseModel):
     patient_id: UUID
     clinic_id: UUID
+    patient_no: Optional[int] = None
     title: Optional[str] = None
     first_name: str
     last_name: str
@@ -550,6 +587,13 @@ class PatientFullResponse(BaseModel):
     @property
     def name(self) -> str:
         return f"{self.first_name} {self.last_name}"
+
+    @computed_field
+    @property
+    def display_id(self) -> str:
+        if self.patient_no is None:
+            return "PAT-??????"
+        return _pid.encode(self.patient_no, settings.PATIENT_ID_SALT)
 
     # Nested (None if not yet created)
     contact: Optional[PatientContactResponse] = None

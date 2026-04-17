@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     Date,
@@ -11,13 +12,14 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     Enum as SQLEnum,
 )
 from sqlalchemy.dialects.postgresql import JSON, UUID as PG_UUID
 from sqlalchemy.orm import relationship
 
 from app.core.db import Base
-from app.modules.patient.schemas import AllergySeverity, Gender
+from app.modules.patient.schemas import AllergyReactionType, AllergySeverity, Gender
 
 
 # ── 1. Patient (core) ──────────────────────────────────────────────────────────
@@ -26,7 +28,12 @@ from app.modules.patient.schemas import AllergySeverity, Gender
 class Patient(Base):
     __tablename__ = "patients"
 
+    __table_args__ = (
+        UniqueConstraint("clinic_id", "patient_no", name="uq_patients_clinic_patient_no"),
+    )
+
     patient_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    patient_no = Column(BigInteger, nullable=True)
     clinic_id = Column(
         PG_UUID(as_uuid=True), nullable=False, index=True
     )  # FK to clinics.id - will be added when clinics module exists
@@ -207,9 +214,14 @@ class Allergy(Base):
     )
 
     allergen = Column(String(100), nullable=False)
+    reaction_type = Column(
+        SQLEnum(AllergyReactionType, name="allergy_reaction_type_enum", native_enum=False),
+        nullable=True,
+    )
     reaction = Column(String(255), nullable=True)
     severity = Column(
-        SQLEnum(AllergySeverity, name="allergy_severity_enum"), nullable=False
+        SQLEnum(AllergySeverity, name="allergy_severity_enum", native_enum=False),
+        nullable=False,
     )
     verified_date = Column(Date, nullable=True)
     notes = Column(Text, nullable=True)

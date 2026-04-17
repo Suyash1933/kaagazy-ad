@@ -1,8 +1,11 @@
+from __future__ import annotations
+
 import logging
 from typing import Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy import case, func, literal, or_, text
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
 
@@ -124,6 +127,20 @@ class PatientService:
             )
             db_patient = Patient(**core_fields, created_by=created_by)
             db.add(db_patient)
+            db.flush()
+
+            # Atomically assign per-clinic patient_no.
+            row = db.execute(
+                text("""
+                    INSERT INTO clinic_patient_counters (clinic_id, last_no)
+                    VALUES (:cid, 1)
+                    ON CONFLICT (clinic_id) DO UPDATE
+                        SET last_no = clinic_patient_counters.last_no + 1
+                    RETURNING last_no
+                """),
+                {"cid": str(db_patient.clinic_id)},
+            ).fetchone()
+            db_patient.patient_no = row[0]
             db.flush()
 
             pid = db_patient.patient_id
@@ -538,13 +555,27 @@ class EmergencyContactService:
 # 5. Allergy (1:many)
 # ══════════════════════════════════════════════════════════════════════════════
 
+_SEVERITY_ORDER = case(
+    (Allergy.severity == "Life-Threatening", 0),
+    (Allergy.severity == "Severe", 1),
+    (Allergy.severity == "Moderate", 2),
+    (Allergy.severity == "Mild", 3),
+    else_=99,
+)
+
 
 class AllergyService:
     def create(
-        self, db: Session, patient_id: UUID, data: AllergyCreate
+        self,
+        db: Session,
+        patient_id: UUID,
+        data: AllergyCreate,
+        created_by: UUID | None = None,
     ) -> Allergy:
         _get_patient_or_404(db, patient_id)
-        record = Allergy(**data.model_dump(), patient_id=patient_id)
+        record = Allergy(
+            **data.model_dump(), patient_id=patient_id, created_by=created_by
+        )
         db.add(record)
         db.commit()
         db.refresh(record)
@@ -555,6 +586,7 @@ class AllergyService:
         return (
             db.query(Allergy)
             .filter(Allergy.patient_id == patient_id)
+            .order_by(_SEVERITY_ORDER)
             .all()
         )
 
@@ -589,6 +621,29 @@ class AllergyService:
         record = self.get(db, patient_id, allergy_id)
         db.delete(record)
         db.commit()
+
+    def check_drug_allergy(
+        self, db: Session, patient_id: UUID, drug_name: str
+    ) -> list[Allergy]:
+        _get_patient_or_404(db, patient_id)
+        return (
+            db.query(Allergy)
+            .filter(
+                Allergy.patient_id == patient_id,
+                # Only match drug-type or unclassified allergies; skip Food/Environmental/Contact
+                or_(Allergy.reaction_type.is_(None), Allergy.reaction_type == "Drug"),
+                or_(
+                    # allergen name contains the drug name (e.g. "Amoxicillin-Clavulanate" ∋ "Amoxicillin")
+                    Allergy.allergen.ilike(f"%{drug_name}%"),
+                    # drug name contains the allergen name (e.g. "Penicillin G" ∋ "Penicillin")
+                    literal(drug_name.lower()).like(
+                        func.concat("%", func.lower(Allergy.allergen), "%")
+                    ),
+                ),
+            )
+            .order_by(_SEVERITY_ORDER)
+            .all()
+        )
 
 
 # ══════════════════════════════════════════════════════════════════════════════

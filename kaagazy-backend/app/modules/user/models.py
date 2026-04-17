@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, Enum as SAEnum, ForeignKey, String
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Enum as SAEnum, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from app.core.db import Base
@@ -11,6 +11,7 @@ class User(Base):
     __tablename__ = "users"
 
     user_id = Column(PG_UUID(as_uuid=True), primary_key=True, index=True)
+    user_no = Column(BigInteger, nullable=True, unique=True)
     clinic_id = Column(
         PG_UUID(as_uuid=True), ForeignKey("clinics.clinic_id"), nullable=True
     )

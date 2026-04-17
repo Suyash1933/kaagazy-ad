@@ -48,7 +48,12 @@ def set_role(
     """
     # Role is frozen once a clinic has been created.
     user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db,
+        current_user.user_id,
+        current_user.email,
+        current_user.role,
+        current_user.first_name,
+        current_user.last_name,
     )
     if user.clinic_id is not None:
         raise HTTPException(
@@ -99,8 +104,11 @@ def set_role(
         )
 
     write_audit_log(
-        db, current_user.user_id, "role_set",
-        resource_type="user", resource_id=str(current_user.user_id),
+        db,
+        current_user.user_id,
+        "role_set",
+        resource_type="user",
+        resource_id=str(current_user.user_id),
         detail=body.role.value,
     )
 
@@ -114,7 +122,6 @@ def set_role(
     return BaseAPIResponse(success=True, data=data)
 
 
-
 @router.get("/auth/me", response_model=BaseAPIResponse[Any])
 def get_me(
     db: Session = Depends(get_db),
@@ -124,7 +131,12 @@ def get_me(
     try:
         user = user_service.get_user(db, current_user.user_id)
     except SQLAlchemyError as exc:
-        logger.error("get_me DB query failed for %s: %s", current_user.user_id, exc, exc_info=True)
+        logger.error(
+            "get_me DB query failed for %s: %s",
+            current_user.user_id,
+            exc,
+            exc_info=True,
+        )
         raise HTTPException(status_code=500, detail="Could not retrieve user data.")
     # user.role may be a UserRole enum or a raw string (legacy DB rows not yet migrated).
     # getattr handles both: enum.value → string, plain string → string itself.
@@ -148,7 +160,12 @@ def get_onboarding_status(
     """
     try:
         user = user_service.get_or_create_user(
-            db, current_user.user_id, current_user.email, current_user.role
+            db,
+            current_user.user_id,
+            current_user.email,
+            current_user.role,
+            current_user.first_name,
+            current_user.last_name,
         )
         onboarding_status = clinic_service.resolve_onboarding_status(db, user)
     except SQLAlchemyError as exc:
@@ -185,7 +202,12 @@ def save_profile(
     """Save user profile details (name, role, phone)."""
     try:
         user = user_service.get_or_create_user(
-            db, current_user.user_id, current_user.email, current_user.role
+            db,
+            current_user.user_id,
+            current_user.email,
+            current_user.role,
+            current_user.first_name,
+            current_user.last_name,
         )
         user_service.update_profile(db, user, profile_in)
     except SQLAlchemyError as exc:
@@ -200,8 +222,11 @@ def save_profile(
             detail="Could not save profile. Please try again.",
         )
     write_audit_log(
-        db, current_user.user_id, "profile_updated",
-        resource_type="user", resource_id=str(current_user.user_id),
+        db,
+        current_user.user_id,
+        "profile_updated",
+        resource_type="user",
+        resource_id=str(current_user.user_id),
     )
     return BaseAPIResponse(success=True, data={"message": "Profile saved successfully"})
 
@@ -238,12 +263,22 @@ def save_clinic(
     Returns 409 if the user already owns a clinic.
     """
     user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db,
+        current_user.user_id,
+        current_user.email,
+        current_user.role,
+        current_user.first_name,
+        current_user.last_name,
     )
-    clinic = clinic_service.create_clinic(db, clinic_in, created_by=current_user.user_id)
+    clinic = clinic_service.create_clinic(
+        db, clinic_in, created_by=current_user.user_id
+    )
     write_audit_log(
-        db, current_user.user_id, "clinic_created",
-        resource_type="clinic", resource_id=str(clinic.clinic_id),
+        db,
+        current_user.user_id,
+        "clinic_created",
+        resource_type="clinic",
+        resource_id=str(clinic.clinic_id),
     )
     return BaseAPIResponse(success=True, data=clinic)
 
@@ -263,7 +298,12 @@ def update_clinic(
     Not allowed once onboarding is completed.
     """
     user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db,
+        current_user.user_id,
+        current_user.email,
+        current_user.role,
+        current_user.first_name,
+        current_user.last_name,
     )
     current_status = clinic_service.resolve_onboarding_status(db, user)
     if current_status == OnboardingStatus.COMPLETED:
@@ -273,8 +313,11 @@ def update_clinic(
         )
     clinic = clinic_service.update_clinic(db, clinic_in, current_user.user_id)
     write_audit_log(
-        db, current_user.user_id, "clinic_updated",
-        resource_type="clinic", resource_id=str(clinic.clinic_id),
+        db,
+        current_user.user_id,
+        "clinic_updated",
+        resource_type="clinic",
+        resource_id=str(clinic.clinic_id),
     )
     return BaseAPIResponse(success=True, data=clinic)
 
@@ -311,7 +354,9 @@ def get_document_presigned_urls(
         success=True,
         data=DocumentPresignedUrlSet(
             doc_aadhar=PresignedUrlEntry(**urls["doc_aadhar"]),
-            doc_medical_registration=PresignedUrlEntry(**urls["doc_medical_registration"]),
+            doc_medical_registration=PresignedUrlEntry(
+                **urls["doc_medical_registration"]
+            ),
             doc_medical_degree=PresignedUrlEntry(**urls["doc_medical_degree"]),
             doc_experience=PresignedUrlEntry(**urls["doc_experience"]),
             s3_enabled=settings.S3_ENABLED,
@@ -335,7 +380,12 @@ def upload_documents(
     Advances clinic onboarding_status: DOCUMENTS_PENDING -> EMAIL_VERIFICATION_PENDING.
     """
     user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db,
+        current_user.user_id,
+        current_user.email,
+        current_user.role,
+        current_user.first_name,
+        current_user.last_name,
     )
 
     if not user.clinic_id:
@@ -361,7 +411,8 @@ def upload_documents(
 
         expected_prefix = f"clinics/{user.clinic_id}/"
         invalid_keys = [
-            key for key in confirm.uploaded_keys.values()
+            key
+            for key in confirm.uploaded_keys.values()
             if not key.startswith(expected_prefix)
         ]
         if invalid_keys:
@@ -370,13 +421,17 @@ def upload_documents(
                 detail="Uploaded S3 keys do not match the expected clinic prefix.",
             )
 
-        doc_urls = ClinicDocumentUrls(**{
-            f"{field}_url": storage_service.build_permanent_url(key)
-            for field, key in confirm.uploaded_keys.items()
-            if field in DOC_FIELDS
-        })
+        doc_urls = ClinicDocumentUrls(
+            **{
+                f"{field}_url": storage_service.build_permanent_url(key)
+                for field, key in confirm.uploaded_keys.items()
+                if field in DOC_FIELDS
+            }
+        )
     else:
-        doc_urls = ClinicDocumentUrls(**storage_service.build_dummy_urls(user.clinic_id))
+        doc_urls = ClinicDocumentUrls(
+            **storage_service.build_dummy_urls(user.clinic_id)
+        )
 
     clinic_service.save_document_urls(db, user.clinic_id, doc_urls)
     if current_status == OnboardingStatus.DOCUMENTS_PENDING:
@@ -384,11 +439,16 @@ def upload_documents(
             db, user.clinic_id, OnboardingStatus.EMAIL_VERIFICATION_PENDING
         )
     write_audit_log(
-        db, current_user.user_id, "documents_submitted",
-        resource_type="clinic", resource_id=str(user.clinic_id),
+        db,
+        current_user.user_id,
+        "documents_submitted",
+        resource_type="clinic",
+        resource_id=str(user.clinic_id),
     )
 
-    return BaseAPIResponse(success=True, data={"message": "Documents submitted successfully"})
+    return BaseAPIResponse(
+        success=True, data={"message": "Documents submitted successfully"}
+    )
 
 
 @router.get(
@@ -465,7 +525,12 @@ def verify_email(
     Advances clinic onboarding_status: EMAIL_VERIFICATION_PENDING -> COMPLETED.
     """
     user = user_service.get_or_create_user(
-        db, current_user.user_id, current_user.email, current_user.role
+        db,
+        current_user.user_id,
+        current_user.email,
+        current_user.role,
+        current_user.first_name,
+        current_user.last_name,
     )
 
     if not user.clinic_id:
@@ -490,8 +555,11 @@ def verify_email(
         db, user.clinic_id, OnboardingStatus.COMPLETED
     )
     write_audit_log(
-        db, current_user.user_id, "email_verified",
-        resource_type="clinic", resource_id=str(user.clinic_id),
+        db,
+        current_user.user_id,
+        "email_verified",
+        resource_type="clinic",
+        resource_id=str(user.clinic_id),
     )
 
     return BaseAPIResponse(

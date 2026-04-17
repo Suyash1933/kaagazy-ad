@@ -8,19 +8,25 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.api.v1.endpoints import onboarding, patients
+from app.api.v1.endpoints import allergies, onboarding, patients
+from app.modules.visit.router import router as visits_router
+from app.modules.prescription.router import router as prescriptions_router
+from app.modules.soap_note.router import router as soap_note_router
+from app.modules.soap_note import models as soap_note_models  # noqa: F401
 from app.core.config import settings
 from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS
 from app.core.db import Base, engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import setup_logging
-from app.core.logging_context import set_request_id, set_user_id
+from app.core.logging_context import set_ip_address, set_request_id, set_user_id
 
-# Import models so they are registered with Base.metadata
 from app.core import audit as audit_models  # noqa: F401
+from app.core import compliance_audit as compliance_audit_models  # noqa: F401
 from app.modules.patient import models  # noqa: F401
 from app.modules.user import models as user_models  # noqa: F401
 from app.modules.clinic import models as clinic_models  # noqa: F401
+from app.modules.visit import models as visit_models  # noqa: F401
+from app.modules.prescription import models as prescription_models  # noqa: F401
 
 setup_logging(settings.LOG_LEVEL)
 logger = logging.getLogger(__name__)
@@ -41,6 +47,7 @@ class RequestLoggingMiddleware:
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         set_request_id(request_id)
         set_user_id("")
+        set_ip_address(request.client.host if request.client else "")
 
         logger.info(
             "Request started",
@@ -78,25 +85,10 @@ class RequestLoggingMiddleware:
 
 
 def _apply_migrations() -> None:
-    """
-    Apply incremental schema changes that SQLAlchemy's create_all cannot handle
-    (adding/removing columns, type changes on already-existing tables).
-    Every statement uses IF EXISTS / IF NOT EXISTS so it is safe to run on
-    every startup — it becomes a no-op once the schema is up to date.
-
-    Order matters:
-      1. Add missing columns first (so later steps can safely reference them).
-      2. Convert native enum columns → VARCHAR before touching their data
-         (PostgreSQL won't let you assign text back to an enum column directly).
-      3. Data fixes on the now-VARCHAR columns (no cast gymnastics needed).
-      4. Drop the old PostgreSQL enum types (no columns reference them anymore).
-    """
+    """Incremental schema changes that create_all cannot handle. Idempotent on every startup."""
     with engine.begin() as conn:
-        # ── Step 1: Structural column additions ─────────────────────────────
-        # Drop onboarding_status from users (moved to clinics).
         conn.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS onboarding_status"))
 
-        # onboarding_status on clinics — stored as VARCHAR, not a native PG enum.
         conn.execute(
             text("""
             ALTER TABLE clinics
@@ -105,7 +97,6 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # Document S3 URL columns.
         conn.execute(
             text(
                 "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS doc_aadhar_url VARCHAR(500)"
@@ -127,15 +118,7 @@ def _apply_migrations() -> None:
             )
         )
 
-        # ── Step 2: Convert native PostgreSQL enum columns → VARCHAR ────────
-        # Models now use native_enum=False so SQLAlchemy validates enums in
-        # Python rather than relying on PG's native enum type. This eliminates
-        # a reflection bug: create_all reflects the old PG enum labels and caches
-        # them in _object_lookup, making new title-case values unreadable even
-        # after ALTER TYPE ADD VALUE succeeds.
-        #
-        # Casting any enum value to VARCHAR is always valid in PostgreSQL, and
-        # casting VARCHAR to VARCHAR is a no-op — so both statements are idempotent.
+        # Convert native enum columns → VARCHAR (idempotent; no-op if already VARCHAR).
         conn.execute(
             text("ALTER TABLE users ALTER COLUMN role TYPE VARCHAR USING role::VARCHAR")
         )
@@ -147,10 +130,7 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # ── Step 3: Data fixes ───────────────────────────────────────────────
-        # Columns are VARCHAR now — plain string comparison, no enum casts.
-
-        # users.role: old uppercase names → title-case values Python expects.
+        # Normalise enum values to the casing Python expects.
         conn.execute(
             text("""
             UPDATE users
@@ -164,7 +144,6 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # clinics.onboarding_status: old names → current lowercase values.
         conn.execute(
             text("""
             UPDATE clinics
@@ -183,10 +162,20 @@ def _apply_migrations() -> None:
         """)
         )
 
-        # ── Step 4: Drop now-unused PostgreSQL enum types ───────────────────
-        # Columns were converted to VARCHAR in step 2, but column DEFAULTs can
-        # still hold a reference to the old enum type. Reset them to plain string
-        # literals first, then the DROP has no remaining dependents.
+        # ── Allergies table ────────────────────────────────────────────────
+        conn.execute(
+            text(
+                "ALTER TABLE allergies ALTER COLUMN severity TYPE VARCHAR USING severity::VARCHAR"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE allergies ADD COLUMN IF NOT EXISTS reaction_type VARCHAR(50)"
+            )
+        )
+
+        # ── Drop legacy PostgreSQL enum types ──────────────────────────────
+        # Reset DEFAULTs first so the types are not still referenced.
         conn.execute(
             text(
                 "ALTER TABLE clinics ALTER COLUMN onboarding_status SET DEFAULT 'documents_pending'"
@@ -194,19 +183,299 @@ def _apply_migrations() -> None:
         )
         conn.execute(text("DROP TYPE IF EXISTS user_role"))
         conn.execute(text("DROP TYPE IF EXISTS onboarding_status_enum"))
+        conn.execute(text("DROP TYPE IF EXISTS allergy_severity_enum"))
+
+        # Upgrade FK rules: visits→patients RESTRICT, vitals→visits CASCADE.
+        conn.execute(
+            text("""
+            DO $$
+            DECLARE v_cname TEXT;
+            BEGIN
+                SELECT rc.constraint_name INTO v_cname
+                FROM information_schema.referential_constraints rc
+                JOIN information_schema.key_column_usage kcu
+                    ON kcu.constraint_name = rc.constraint_name
+                WHERE kcu.table_name = 'visits'
+                  AND kcu.column_name = 'patient_id'
+                  AND rc.delete_rule NOT IN ('RESTRICT', 'NO ACTION');
+                IF FOUND THEN
+                    EXECUTE 'ALTER TABLE visits DROP CONSTRAINT '
+                            || quote_ident(v_cname);
+                    ALTER TABLE visits ADD CONSTRAINT fk_visits_patient_restrict
+                        FOREIGN KEY (patient_id)
+                        REFERENCES patients(patient_id)
+                        ON DELETE RESTRICT;
+                END IF;
+            END $$;
+        """)
+        )
+        conn.execute(
+            text("""
+            DO $$
+            DECLARE v_cname TEXT;
+            BEGIN
+                SELECT rc.constraint_name INTO v_cname
+                FROM information_schema.referential_constraints rc
+                JOIN information_schema.key_column_usage kcu
+                    ON kcu.constraint_name = rc.constraint_name
+                WHERE kcu.table_name = 'vitals'
+                  AND kcu.column_name = 'visit_id'
+                  AND rc.delete_rule != 'CASCADE';
+                IF FOUND THEN
+                    EXECUTE 'ALTER TABLE vitals DROP CONSTRAINT '
+                            || quote_ident(v_cname);
+                    ALTER TABLE vitals ADD CONSTRAINT fk_vitals_visit_cascade
+                        FOREIGN KEY (visit_id)
+                        REFERENCES visits(visit_id)
+                        ON DELETE CASCADE;
+                END IF;
+            END $$;
+        """)
+        )
+
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS visit_type VARCHAR(20)")
+        )
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS subjective TEXT")
+        )
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS objective TEXT")
+        )
+
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS sync_version INTEGER")
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE visits ADD COLUMN IF NOT EXISTS sync_status VARCHAR(20)"
+            )
+        )
+        conn.execute(
+            text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS device_id UUID")
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE visits ADD COLUMN IF NOT EXISTS"
+                " last_synced_at TIMESTAMP WITH TIME ZONE"
+            )
+        )
+
+        # Move notes from vitals → visits; add lab_tests (array) and advice to visits.
+        conn.execute(text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS notes TEXT"))
+        conn.execute(text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS lab_tests TEXT[]"))
+        conn.execute(text("ALTER TABLE visits ADD COLUMN IF NOT EXISTS advice TEXT"))
+        conn.execute(text("ALTER TABLE vitals DROP COLUMN IF EXISTS notes"))
+        conn.execute(text("ALTER TABLE vitals ADD COLUMN IF NOT EXISTS blood_sugar NUMERIC(6,1)"))
+        conn.execute(text("ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS observation TEXT"))
+        # If lab_tests was previously created as TEXT, convert it to TEXT[].
+        conn.execute(text("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_name = 'visits'
+                      AND column_name = 'lab_tests'
+                      AND data_type = 'text'
+                      AND udt_name != '_text'
+                ) THEN
+                    ALTER TABLE visits ALTER COLUMN lab_tests TYPE TEXT[]
+                        USING ARRAY[lab_tests]::TEXT[];
+                END IF;
+            END $$;
+        """))
+
+        # ── Patient display ID: per-clinic counter table ────────────────────
+        conn.execute(text("""
+            ALTER TABLE patients
+                ADD COLUMN IF NOT EXISTS patient_no BIGINT
+        """))
+        # Per-clinic atomic counter table.
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS clinic_patient_counters (
+                clinic_id UUID PRIMARY KEY,
+                last_no   BIGINT NOT NULL DEFAULT 0
+            )
+        """))
+        # Backfill existing patients: assign per-clinic sequential numbers.
+        # Offset by existing max per clinic so new rows never collide with already-assigned ones.
+        conn.execute(text("""
+            WITH clinic_max AS (
+                SELECT clinic_id, COALESCE(MAX(patient_no), 0) AS max_no
+                FROM patients
+                WHERE patient_no IS NOT NULL
+                GROUP BY clinic_id
+            ),
+            numbered AS (
+                SELECT p.patient_id, p.clinic_id,
+                       COALESCE(cm.max_no, 0) + ROW_NUMBER() OVER (
+                           PARTITION BY p.clinic_id ORDER BY p.created_at, p.patient_id
+                       ) AS rn
+                FROM patients p
+                LEFT JOIN clinic_max cm ON cm.clinic_id = p.clinic_id
+                WHERE p.patient_no IS NULL
+            )
+            UPDATE patients p
+            SET patient_no = n.rn
+            FROM numbered n
+            WHERE p.patient_id = n.patient_id
+        """))
+        # Seed counters from backfilled data.
+        conn.execute(text("""
+            INSERT INTO clinic_patient_counters (clinic_id, last_no)
+            SELECT clinic_id, MAX(patient_no)
+            FROM patients
+            WHERE patient_no IS NOT NULL
+            GROUP BY clinic_id
+            ON CONFLICT (clinic_id) DO UPDATE
+                SET last_no = GREATEST(
+                    clinic_patient_counters.last_no,
+                    EXCLUDED.last_no
+                )
+        """))
+        # Drop old global unique constraint if it exists from a prior migration run.
+        conn.execute(text("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = 'uq_patients_patient_no'
+                ) THEN
+                    ALTER TABLE patients DROP CONSTRAINT uq_patients_patient_no;
+                END IF;
+            END $$
+        """))
+        # Remove the nextval default first (sequence can't be dropped while referenced).
+        conn.execute(text("""
+            ALTER TABLE patients ALTER COLUMN patient_no DROP DEFAULT
+        """))
+        # Drop old global sequence if it exists.
+        conn.execute(text("DROP SEQUENCE IF EXISTS patient_no_seq"))
+        # Add composite unique constraint (clinic_id, patient_no).
+        conn.execute(text("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint
+                    WHERE conname = 'uq_patients_clinic_patient_no'
+                ) THEN
+                    ALTER TABLE patients
+                        ADD CONSTRAINT uq_patients_clinic_patient_no
+                        UNIQUE (clinic_id, patient_no);
+                END IF;
+            END $$
+        """))
+
+        # ── Doctor display ID: global sequence on users table ──────────────
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS user_no BIGINT"))
+        conn.execute(text("CREATE SEQUENCE IF NOT EXISTS user_no_seq START WITH 1"))
+        # Backfill existing users. Offset by current max so new rows never collide.
+        conn.execute(text("""
+            WITH current_max AS (
+                SELECT COALESCE(MAX(user_no), 0) AS max_no FROM users WHERE user_no IS NOT NULL
+            ),
+            numbered AS (
+                SELECT user_id,
+                       (SELECT max_no FROM current_max) +
+                       ROW_NUMBER() OVER (ORDER BY created_at, user_id) AS rn
+                FROM users WHERE user_no IS NULL
+            )
+            UPDATE users u SET user_no = n.rn FROM numbered n WHERE u.user_id = n.user_id
+        """))
+        # Advance sequence past highest backfilled value.
+        conn.execute(text("""
+            SELECT setval('user_no_seq',
+                COALESCE((SELECT MAX(user_no) FROM users), 0) + 1, false)
+        """))
+        conn.execute(text(
+            "ALTER TABLE users ALTER COLUMN user_no SET DEFAULT nextval('user_no_seq')"
+        ))
+        conn.execute(text("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = 'uq_users_user_no'
+                ) THEN
+                    ALTER TABLE users ADD CONSTRAINT uq_users_user_no UNIQUE (user_no);
+                END IF;
+            END $$
+        """))
+
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS soap_notes (
+                soap_note_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                visit_id UUID NOT NULL UNIQUE REFERENCES visits(visit_id) ON DELETE CASCADE,
+                chief_complaint TEXT,
+                hpi TEXT,
+                ros TEXT,
+                physical_exam TEXT,
+                lab_results TEXT,
+                primary_dx TEXT,
+                differential_dx TEXT,
+                clinical_impression TEXT,
+                medications_text TEXT,
+                procedures TEXT,
+                follow_up TEXT,
+                patient_education TEXT,
+                referrals TEXT,
+                created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+                updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+                created_by UUID REFERENCES users(user_id)
+            )
+        """))
 
     logger.info("Schema migrations applied")
 
 
+def _apply_concurrent_indexes() -> None:
+    """Create performance indexes using AUTOCOMMIT (CONCURRENTLY cannot run in a transaction)."""
+    _INDEXES = [
+        ("idx_patient_contact",     "patients",              "contact_number"),
+        ("idx_patient_name",        "patients",              "last_name, first_name"),
+        ("idx_patient_sync",        "patients",              "server_updated_at DESC"),
+        ("idx_contact_aadhar",      "patient_contacts",      "aadhar_number"),
+        ("idx_visit_patient_date",  "visits",                "patient_id, visit_date DESC"),
+        ("idx_visit_doctor_date",   "visits",                "doctor_id, visit_date DESC"),
+        ("idx_audit_timestamp",     "audit_logs",            "created_at DESC"),
+        ("idx_compliance_audit_ts", "compliance_audit_logs", "timestamp DESC"),
+        ("idx_compliance_patient",  "compliance_audit_logs", "patient_id"),
+    ]
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        for idx_name, table_name, columns in _INDEXES:
+            try:
+                conn.execute(
+                    text(
+                        f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {idx_name}"
+                        f" ON {table_name} ({columns})"
+                    )
+                )
+                logger.debug("Index ensured: %s on %s(%s)", idx_name, table_name, columns)
+            except Exception:
+                logger.warning(
+                    "Could not create index %s on %s — will retry on next startup",
+                    idx_name,
+                    table_name,
+                    exc_info=True,
+                )
+    logger.info("Concurrent index pass complete")
+
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Guard: AUTH_ENABLED=False is only permitted in known-safe local environments.
     if (
         not settings.AUTH_ENABLED
         and settings.ENVIRONMENT not in AUTH_DISABLED_ALLOWED_ENVS
     ):
         raise RuntimeError(
             f"AUTH_ENABLED must be True in '{settings.ENVIRONMENT}' environment — refusing to start."
+        )
+
+    if (
+        not settings.S3_ENABLED
+        and settings.ENVIRONMENT not in AUTH_DISABLED_ALLOWED_ENVS
+    ):
+        raise RuntimeError(
+            f"S3_ENABLED must be True in '{settings.ENVIRONMENT}' environment — refusing to start."
         )
 
     if not settings.AUTH_ENABLED:
@@ -216,10 +485,9 @@ async def lifespan(app: FastAPI):
             settings.ENVIRONMENT,
         )
 
-    # 1. Create any brand-new tables (no-op for tables that already exist).
     Base.metadata.create_all(bind=engine)
-    # 2. Apply column-level changes to existing tables.
     _apply_migrations()
+    _apply_concurrent_indexes()
     logger.info("Application startup complete")
     yield
     logger.info("Application shutdown")
@@ -247,9 +515,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include Routers
 app.include_router(patients.router, prefix="/api/v1", tags=["patients"])
+app.include_router(allergies.router, prefix="/api/v1", tags=["allergies"])
 app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
+app.include_router(visits_router, prefix="/api/v1", tags=["visits"])
+app.include_router(prescriptions_router, prefix="/api/v1", tags=["prescriptions"])
+app.include_router(soap_note_router, prefix="/api/v1", tags=["soap-notes"])
 
 
 @app.get("/")
