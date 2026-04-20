@@ -1,11 +1,21 @@
-import re
+import os
+
+# Override DATABASE_URL before any app module is imported so FastAPI startup
+# events and SQLAlchemy engines all target kaagazy_test, not the dev/prod DB.
+_TEST_DATABASE_URL = os.getenv(
+    "TEST_DATABASE_URL",
+    "postgresql://kaagazy:kaagazy_pw@127.0.0.1:5432/kaagazy_test",
+)
+assert "kaagazy_test" in _TEST_DATABASE_URL, (
+    f"Refusing to run tests against non-test database: {_TEST_DATABASE_URL}"
+)
+os.environ["DATABASE_URL"] = _TEST_DATABASE_URL
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.core.config import settings
 from app.core.constants import MOCK_EMAIL, MOCK_USER_ID, TEST_CLINIC_A_ID, TEST_CLINIC_B_ID
 from app.core.db import Base, get_db
 from app.api.dependencies import get_current_user, CurrentUser
@@ -13,18 +23,6 @@ from app.main import app
 from app.modules.clinic.models import Clinic
 from app.modules.user.models import User
 from app.modules.user.schemas import UserRole
-# Derive the test database URL by replacing the database name with kaagazy_test.
-# All other connection parameters (host, port, credentials) remain identical to the
-# main DATABASE_URL so tests run against a local throwaway database.
-_TEST_DATABASE_URL = re.sub(r"/[^/]+$", "/kaagazy_test", settings.DATABASE_URL)
-
-# Safety guard: refuse to run if the derived URL doesn't target kaagazy_test.
-# A malformed DATABASE_URL (e.g. with query params) could cause the regex to
-# fail silently and point DROP SCHEMA CASCADE at the dev/prod database.
-assert "kaagazy_test" in _TEST_DATABASE_URL, (
-    f"Refusing to run tests against non-test database: {_TEST_DATABASE_URL}. "
-    "Check that DATABASE_URL in .env points to a kaagazy_* database."
-)
 
 engine = create_engine(_TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
