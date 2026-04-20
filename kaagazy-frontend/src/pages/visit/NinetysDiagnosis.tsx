@@ -836,6 +836,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
   const [showSuggestions, setShowSuggestions] = React.useState(false);
   const [errors, setErrors] = React.useState<{ name?: string; dosage?: string; frequency?: string }>({});
   const searchTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchAbortRef = React.useRef<AbortController | null>(null);
   const nameWrapRef = React.useRef<HTMLDivElement>(null);
 
   // Close suggestions when clicking outside
@@ -855,18 +856,23 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
     setSelectedDrugId(undefined);
 
     if (searchTimeout.current) clearTimeout(searchTimeout.current);
+    if (searchAbortRef.current) searchAbortRef.current.abort();
     if (val.trim().length < 3) { setSuggestions([]); setShowSuggestions(false); return; }
+
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
 
     searchTimeout.current = setTimeout(async () => {
       try {
-        const results = await DrugAPI.search(val.trim());
+        const results = await DrugAPI.search(val.trim(), { signal: controller.signal });
         setSuggestions(results);
         setShowSuggestions(results.length > 0);
-      } catch {
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === "AbortError") return;
         setSuggestions([]);
         setShowSuggestions(false);
       }
-    }, 200);
+    }, 350);
   };
 
   const handleSelectSuggestion = (drug: DrugSearchResult) => {
@@ -1365,7 +1371,7 @@ const NinetysDiagnosis: React.FC = () => {
       // Sync medicines: PUT if prescription already exists, POST for first create
       if (vid && medications.length !== prescriptionSavedMedsCountRef.current) {
         const medPayload = medications.map(m => ({
-          drug_id: m.drug_id || undefined,
+          ...(m.drug_id ? { drug_id: m.drug_id } : {}),
           name: m.name,
           dosage: m.dosage,
           frequency: m.frequency,
@@ -1460,7 +1466,7 @@ const NinetysDiagnosis: React.FC = () => {
       }
       if (medications.length !== prescriptionSavedMedsCountRef.current) {
         const medPayload = medications.map(m => ({
-          drug_id: m.drug_id || undefined,
+          ...(m.drug_id ? { drug_id: m.drug_id } : {}),
           name: m.name,
           dosage: m.dosage,
           frequency: m.frequency,

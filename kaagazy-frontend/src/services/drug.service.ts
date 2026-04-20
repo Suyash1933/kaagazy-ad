@@ -31,9 +31,9 @@ export interface DrugCreatePayload {
 }
 
 const DrugAPI = {
-  search(q: string): Promise<DrugSearchResult[]> {
+  search(q: string, options?: { signal?: AbortSignal }): Promise<DrugSearchResult[]> {
     const params = new URLSearchParams({ q });
-    return apiRequest<DrugSearchResult[]>(`${ROUTES.DRUGS}?${params}`);
+    return apiRequest<DrugSearchResult[]>(`${ROUTES.DRUGS}?${params}`, { signal: options?.signal });
   },
 
   get(id: string): Promise<DrugDetail> {
