@@ -821,6 +821,13 @@ interface AddMedicineModalProps {
 const EMPTY_MED = { name: "", dosage: "", frequency: "", route: "", duration: "", quantity: "", instructions: "" };
 const DOSAGE_UNITS = ["mg", "mcg", "g", "ml", "IU", "%"];
 
+function parseStrength(strength: string | null | undefined): { value: string; unit: string } | null {
+  if (!strength || strength === "N/A") return null;
+  const m = strength.match(/^(\d+\.?\d*)\s*([a-zA-Z%]+)/);
+  if (!m) return null;
+  return { value: m[1], unit: m[2] };
+}
+
 const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) => {
   const [form, setForm]             = React.useState({ ...EMPTY_MED });
   const [dosageUnit, setDosageUnit] = React.useState("mg");
@@ -848,7 +855,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
     setSelectedDrugId(undefined);
 
     if (searchTimeout.current) clearTimeout(searchTimeout.current);
-    if (val.trim().length < 2) { setSuggestions([]); setShowSuggestions(false); return; }
+    if (val.trim().length < 3) { setSuggestions([]); setShowSuggestions(false); return; }
 
     searchTimeout.current = setTimeout(async () => {
       try {
@@ -864,13 +871,23 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
 
   const handleSelectSuggestion = (drug: DrugSearchResult) => {
     const brandPart = drug.drug_name !== drug.generic_name ? ` (${drug.drug_name})` : "";
-    const strengthPart = drug.strength && drug.strength !== "N/A" ? ` ${drug.strength}` : "";
-    setForm(prev => ({ ...prev, name: `${drug.generic_name}${brandPart}${strengthPart}` }));
+    setForm(prev => ({ ...prev, name: `${drug.generic_name}${brandPart}` }));
     setSelectedDrugId(drug.drug_id);
     setSuggestions([]);
     setShowSuggestions(false);
-    // Pre-fill unit if we have it
-    if (drug.unit && DOSAGE_UNITS.includes(drug.unit)) setDosageUnit(drug.unit);
+
+    // Auto-populate dosage value + unit from strength/unit fields
+    const parsed = parseStrength(drug.strength);
+    if (parsed) {
+      setForm(prev => ({ ...prev, dosage: parsed.value }));
+      // drug.unit (explicit unit column) takes priority; fall back to unit parsed from strength string
+      const unit = (drug.unit && DOSAGE_UNITS.includes(drug.unit))
+        ? drug.unit
+        : (DOSAGE_UNITS.includes(parsed.unit) ? parsed.unit : dosageUnit);
+      setDosageUnit(unit);
+    } else if (drug.unit && DOSAGE_UNITS.includes(drug.unit)) {
+      setDosageUnit(drug.unit);
+    }
   };
 
   const set = (field: keyof typeof EMPTY_MED) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
