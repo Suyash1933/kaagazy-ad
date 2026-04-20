@@ -1,5 +1,6 @@
 """Doctor service — business logic only; all DB access delegated to DoctorRepository."""
 
+import logging
 from datetime import time as t
 from typing import List, Optional
 from uuid import UUID
@@ -9,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.modules.doctor.models import Doctor
 from app.modules.doctor.repository import doctor_repo
 from app.modules.doctor.schemas import AvailabilityScheduleCreate, DoctorCreate, DoctorUpdate
+
+logger = logging.getLogger(__name__)
 
 
 class DoctorService:
@@ -62,11 +65,11 @@ class DoctorService:
         return doctor_repo.get_departments(db=db, clinic_id=clinic_id)
 
     def seed_test_doctor(self, db: Session, clinic_id: UUID, created_by: UUID) -> Doctor:
-        existing = doctor_repo.get_by_id(db, clinic_id)  # checked by name below
         # Re-use repo list to find by name to avoid duplicating query logic
         matches = doctor_repo.list(db, clinic_id, search="Dr. Rajesh Kumar")
         existing = next((d for d in matches if d.name == "Dr. Rajesh Kumar"), None)
         if existing:
+            logger.info("SEED_TEST_DOCTOR: already exists doctor_id=%s clinic_id=%s", existing.doctor_id, clinic_id)
             return existing
         data = DoctorCreate(
             name="Dr. Rajesh Kumar",
@@ -90,7 +93,9 @@ class DoctorService:
                 for i in range(5)
             ],
         )
-        return self.create_doctor(db, data, clinic_id, created_by)
+        doctor = self.create_doctor(db, data, clinic_id, created_by)
+        logger.info("SEED_TEST_DOCTOR: created doctor_id=%s clinic_id=%s created_by=%s", doctor.doctor_id, clinic_id, created_by)
+        return doctor
 
 
 doctor_service = DoctorService()
