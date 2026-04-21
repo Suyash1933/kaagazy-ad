@@ -1,9 +1,5 @@
 import React, { useRef, useState, useEffect } from "react";
 
-// TODO(API): departmentOptions should be fetched from GET /doctors/departments
-// or derived from the doctor list (unique department values).
-// For Phase 1 the parent derives them from the mock data array.
-
 interface DoctorSearchBarProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;

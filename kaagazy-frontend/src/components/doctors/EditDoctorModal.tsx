@@ -8,7 +8,7 @@ const DEPARTMENTS = [
   "Pediatrics", "Psychiatry", "Radiology", "Surgery", "ENT", "Ophthalmology",
   "Gynecology", "Oncology", "Urology", "Nephrology", "Endocrinology",
 ];
-const STATUSES = ["Present", "Break", "On Leave", "Absent"];
+const STATUSES = ["Present", "Break", "On Leave", "Absent", "Not Available"];
 
 // ── Type compatibility shim ───────────────────────────────────────────────────
 // DoctorProfileModal (Sudhanshu's component) passes his camelCase Doctor type.
