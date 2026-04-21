@@ -864,7 +864,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
 
     searchTimeout.current = setTimeout(async () => {
       try {
-        const results = await DrugAPI.search(val.trim(), { signal: controller.signal });
+        const results = await DrugAPI.searchDrugs(val.trim(), { signal: controller.signal });
         setSuggestions(results);
         setShowSuggestions(results.length > 0);
       } catch (err: unknown) {
@@ -1223,7 +1223,7 @@ const NinetysDiagnosis: React.FC = () => {
   }, []);
 
   // Track saved prescription so we can update/delete it
-  const prescriptionSavedMedsCountRef = useRef<number>(0);
+  const prescriptionSavedMedsSnapRef = useRef<string>("");
   const savedPrescriptionIdRef = useRef<string | null>(null);
 
   const handleVitalUpdate = (index: number, raw: string) => {
@@ -1324,7 +1324,7 @@ const NinetysDiagnosis: React.FC = () => {
       if (prescriptions.length > 0) {
         savedPrescriptionIdRef.current = prescriptions[0].prescription_id;
       }
-      prescriptionSavedMedsCountRef.current = allMeds.length;
+      prescriptionSavedMedsSnapRef.current = JSON.stringify(allMeds);
       if (allMeds.length > 0) {
         setMedications(allMeds);
       }
@@ -1369,7 +1369,7 @@ const NinetysDiagnosis: React.FC = () => {
       }
 
       // Sync medicines: PUT if prescription already exists, POST for first create
-      if (vid && medications.length !== prescriptionSavedMedsCountRef.current) {
+      if (vid && JSON.stringify(medications) !== prescriptionSavedMedsSnapRef.current) {
         const medPayload = medications.map(m => ({
           ...(m.drug_id ? { drug_id: m.drug_id } : {}),
           name: m.name,
@@ -1388,7 +1388,7 @@ const NinetysDiagnosis: React.FC = () => {
           const rx = await DiagnosisAPI.createPrescription(vid, { medications: medPayload });
           savedPrescriptionIdRef.current = rx.prescription_id;
         }
-        prescriptionSavedMedsCountRef.current = medications.length;
+        prescriptionSavedMedsSnapRef.current = JSON.stringify(medications);
       }
 
       setSaveStatus("saved");
@@ -1464,7 +1464,7 @@ const NinetysDiagnosis: React.FC = () => {
           vitals: buildVitalsPayload(vitals),
         });
       }
-      if (medications.length !== prescriptionSavedMedsCountRef.current) {
+      if (JSON.stringify(medications) !== prescriptionSavedMedsSnapRef.current) {
         const medPayload = medications.map(m => ({
           ...(m.drug_id ? { drug_id: m.drug_id } : {}),
           name: m.name,
@@ -1481,7 +1481,7 @@ const NinetysDiagnosis: React.FC = () => {
           const rx = await DiagnosisAPI.createPrescription(vid!, { medications: medPayload });
           savedPrescriptionIdRef.current = rx.prescription_id;
         }
-        prescriptionSavedMedsCountRef.current = medications.length;
+        prescriptionSavedMedsSnapRef.current = JSON.stringify(medications);
       }
       navigate(`/continue-diagnosis?visit_id=${vid}&patient_id=${patientId}&doctor_id=${doctorId}`);
     } catch (err) {

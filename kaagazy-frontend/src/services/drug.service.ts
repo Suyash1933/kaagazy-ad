@@ -30,31 +30,34 @@ export interface DrugCreatePayload {
   clinic_id?: string;
 }
 
+const DRUG_SEARCH_MIN_LENGTH = 3;
+
 const DrugAPI = {
-  search(q: string, options?: { signal?: AbortSignal }): Promise<DrugSearchResult[]> {
+  searchDrugs(q: string, options?: { signal?: AbortSignal }): Promise<DrugSearchResult[]> {
+    if (q.trim().length < DRUG_SEARCH_MIN_LENGTH) return Promise.resolve([]);
     const params = new URLSearchParams({ q });
     return apiRequest<DrugSearchResult[]>(`${ROUTES.DRUGS}?${params}`, { signal: options?.signal });
   },
 
-  get(id: string): Promise<DrugDetail> {
+  getDrug(id: string): Promise<DrugDetail> {
     return apiRequest<DrugDetail>(ROUTES.DRUG(id));
   },
 
-  create(payload: DrugCreatePayload): Promise<DrugDetail> {
+  createDrug(payload: DrugCreatePayload): Promise<DrugDetail> {
     return apiRequest<DrugDetail>(ROUTES.DRUGS, {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
-  update(id: string, payload: Partial<DrugCreatePayload>): Promise<DrugDetail> {
+  updateDrug(id: string, payload: Partial<DrugCreatePayload>): Promise<DrugDetail> {
     return apiRequest<DrugDetail>(ROUTES.DRUG(id), {
       method: "PUT",
       body: JSON.stringify(payload),
     });
   },
 
-  delete(id: string): Promise<void> {
+  deleteDrug(id: string): Promise<void> {
     return apiRequest<void>(ROUTES.DRUG(id), { method: "DELETE" });
   },
 };
