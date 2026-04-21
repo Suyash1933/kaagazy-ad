@@ -607,13 +607,15 @@ async def lifespan(app: FastAPI):
     logger.info("Application shutdown")
 
 
+_is_dev = settings.ENVIRONMENT in AUTH_DISABLED_ALLOWED_ENVS
+
 app = FastAPI(
     title="Kaagazy EMR API",
     description="Electronic Medical Record System API",
     version="1.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    docs_url="/docs" if _is_dev else None,
+    redoc_url="/redoc" if _is_dev else None,
+    openapi_url="/openapi.json" if _is_dev else None,
     lifespan=lifespan,
 )
 

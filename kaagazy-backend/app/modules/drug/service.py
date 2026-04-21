@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
+from app.core.constants import ROLE_ADMIN
 from app.core.domain_errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.error_messages import (
     DRUG_DUPLICATE,
@@ -58,7 +59,7 @@ class DrugService:
         actor_clinic_id: Optional[UUID],
     ) -> DrugResponse:
         # Only admins can create global (INF-level) drugs
-        if data.clinic_id is None and actor_role != "Admin":
+        if data.clinic_id is None and actor_role != ROLE_ADMIN:
             raise ForbiddenError(GLOBAL_DRUG_ADMIN_ONLY)
 
         # Clinic-specific drugs must belong to the actor's own clinic
@@ -112,7 +113,7 @@ class DrugService:
             raise NotFoundError(DRUG_NOT_FOUND)
 
         # Global drug → admin only
-        if drug.clinic_id is None and actor_role != "Admin":
+        if drug.clinic_id is None and actor_role != ROLE_ADMIN:
             raise ForbiddenError(GLOBAL_DRUG_ADMIN_ONLY)
 
         # Clinic drug → must belong to actor's clinic
@@ -163,7 +164,7 @@ class DrugService:
         if drug is None:
             raise NotFoundError(DRUG_NOT_FOUND)
 
-        if drug.clinic_id is None and actor_role != "Admin":
+        if drug.clinic_id is None and actor_role != ROLE_ADMIN:
             raise ForbiddenError(GLOBAL_DRUG_ADMIN_ONLY)
 
         if drug.clinic_id is not None and drug.clinic_id != actor_clinic_id:
