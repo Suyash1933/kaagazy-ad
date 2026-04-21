@@ -27,7 +27,7 @@ class Doctor(Base):
     phone = Column(String(20), nullable=True)
     email = Column(String(100), nullable=True)
 
-    # "Present" | "Break" | "On Leave" | "Absent"
+    # "Present" | "Break" | "On Leave" | "Absent" | "Not Available"
     status = Column(String(20), nullable=False, default="Present")
     is_active = Column(Boolean, default=True, nullable=False)
 
