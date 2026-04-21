@@ -10,15 +10,14 @@ from app.api.dependencies import CurrentUser, get_current_user
 from app.core.constants import ACCESS_DENIED_DETAIL
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
-from app.modules.patient.models import Patient
 from app.modules.soap_note.schemas import (
     SoapNoteResponse,
     SoapNoteUpsert,
     UserInfoResponse,
 )
 from app.modules.soap_note.service import soap_note_service
-from app.modules.user.models import User
-from app.modules.visit.models import Visit
+from app.modules.user.repository import user_repo
+from app.modules.visit.repository import get_patient_clinic_id, get_visit_by_id
 
 router = APIRouter()
 
@@ -27,15 +26,13 @@ def _require_visit_clinic(db: Session, visit_id: UUID, clinic_id: UUID | None) -
     """Raise 403 if the visit's patient does not belong to the caller's clinic."""
     if clinic_id is None:
         return  # AUTH_ENABLED=False (dev/test)
-    row = db.query(Visit.patient_id).filter(Visit.visit_id == visit_id).first()
-    if row is None:
+    visit = get_visit_by_id(db, visit_id)
+    if visit is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Visit not found"
         )
-    pat = (
-        db.query(Patient.clinic_id).filter(Patient.patient_id == row.patient_id).first()
-    )
-    if pat is None or pat.clinic_id != clinic_id:
+    patient_clinic = get_patient_clinic_id(db, visit.patient_id)
+    if patient_clinic is None or patient_clinic != clinic_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL
         )
@@ -90,11 +87,14 @@ def get_user_info(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[UserInfoResponse]:
-    user = db.query(User).filter(User.user_id == user_id).first()
+    user = user_repo.get_by_id(db, user_id)
     if user is None:
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=404, detail="User not found")
+    # Only allow access to users in the same clinic (or dev mode)
+    if current_user.clinic_id is not None and user.clinic_id != current_user.clinic_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL
+        )
     return BaseAPIResponse(
         success=True,
         data=UserInfoResponse.model_validate(user),

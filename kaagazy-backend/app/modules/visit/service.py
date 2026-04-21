@@ -30,7 +30,7 @@ from app.core.error_messages import (
     VISIT_NOT_FOUND,
 )
 from app.core.logging_context import get_ip_address
-from app.modules.visit import repository
+from app.modules.visit import repository as _default_repo
 from app.modules.visit.models import Visit, Vitals
 from app.modules.visit.schemas import (
     ClinicalWarning,
@@ -303,16 +303,19 @@ def _check_clinical_warnings(vitals: Vitals) -> list[ClinicalWarning]:
 
 
 class VisitService:
+    def __init__(self, repo=_default_repo):
+        self.repo = repo
+
     def create_visit(
         self,
         db: Session,
         data: VisitWithVitalsCreate,
         created_by: UUID,
     ) -> VisitWithVitalsResponse:
-        if not repository.patient_exists(db, data.patient_id):
+        if not self.repo.patient_exists(db, data.patient_id):
             raise NotFoundError(PATIENT_NOT_FOUND)
 
-        if not repository.doctor_exists_and_is_doctor(db, data.doctor_id):
+        if not self.repo.doctor_exists_and_is_doctor(db, data.doctor_id):
             raise DomainValidationError(INVALID_DOCTOR_ID)
 
         visit = Visit(
@@ -336,7 +339,7 @@ class VisitService:
             follow_up_date=data.follow_up_date,
             sync_version=1,
         )
-        repository.create_visit(db, visit)
+        self.repo.create_visit(db, visit)
 
         vitals_orm: Optional[Vitals] = None
         if data.vitals is not None:
@@ -358,7 +361,7 @@ class VisitService:
                 bmi=_calculate_bmi(v.weight, v.weight_unit, v.height, v.height_unit)
                 or v.bmi,
             )
-            repository.create_vitals(db, vitals_orm)
+            self.repo.create_vitals(db, vitals_orm)
 
         db.commit()
         db.refresh(visit)
@@ -399,7 +402,7 @@ class VisitService:
         data: SoapPatchUpdate,
         updated_by: UUID,
     ) -> VisitResponse:
-        visit = repository.get_visit_by_id(db, visit_id)
+        visit = self.repo.get_visit_by_id(db, visit_id)
         if visit is None:
             raise NotFoundError(VISIT_NOT_FOUND)
 
@@ -442,7 +445,7 @@ class VisitService:
         soap_updates["last_synced_at"] = datetime.now(timezone.utc)
 
         if soap_updates:
-            repository.update_visit_soap(db, visit, soap_updates)
+            self.repo.update_visit_fields(db, visit, soap_updates)
 
         if data.vitals is not None:
             v = data.vitals
@@ -453,7 +456,7 @@ class VisitService:
                 _calculate_bmi(v.weight, v.weight_unit, v.height, v.height_unit)
                 or v.bmi
             )
-            repository.upsert_vitals(db, visit.visit_id, vitals_fields, updated_by)
+            self.repo.upsert_vitals(db, visit.visit_id, vitals_fields, updated_by)
 
         db.commit()
         db.refresh(visit)
@@ -490,7 +493,7 @@ class VisitService:
         if user_role != ROLE_DOCTOR:
             raise ForbiddenError(DOCTOR_ROLE_REQUIRED)
 
-        visit = repository.get_visit_by_id(db, visit_id)
+        visit = self.repo.get_visit_by_id(db, visit_id)
         if visit is None:
             raise NotFoundError(VISIT_NOT_FOUND)
 
@@ -501,7 +504,7 @@ class VisitService:
             raise ConflictError(VISIT_CANCELLED_NO_FINALIZE)
 
         now = datetime.now(timezone.utc)
-        repository.finalize_visit(db, visit, finalized_by=user_id, finalized_at=now)
+        self.repo.finalize_visit(db, visit, finalized_by=user_id, finalized_at=now)
         db.commit()
         db.refresh(visit)
 
@@ -549,7 +552,7 @@ class VisitService:
             raise NotFoundError(PATIENT_NOT_FOUND)
 
         skip = (page - 1) * page_size
-        visits, total = repository.get_visits_by_patient(
+        visits, total = self.repo.get_visits_by_patient(
             db, patient_id, skip=skip, limit=page_size
         )
 
@@ -576,7 +579,7 @@ class VisitService:
     def get_visit_full(
         self, db: Session, visit_id: UUID, user_id: UUID
     ) -> VisitWithVitalsResponse:
-        visit = repository.get_visit_by_id(db, visit_id)
+        visit = self.repo.get_visit_by_id(db, visit_id)
         if visit is None:
             raise NotFoundError(VISIT_NOT_FOUND)
         return VisitWithVitalsResponse(
@@ -593,7 +596,7 @@ class VisitService:
         data: VitalsInlineCreate,
         recorded_by: UUID,
     ) -> VitalsWithWarningsResponse:
-        visit = repository.get_visit_by_id(db, visit_id)
+        visit = self.repo.get_visit_by_id(db, visit_id)
         if visit is None:
             raise NotFoundError(VISIT_NOT_FOUND)
 
@@ -603,7 +606,7 @@ class VisitService:
             or data.bmi
         )
 
-        vitals = repository.upsert_vitals(db, visit_id, vitals_fields, recorded_by)
+        vitals = self.repo.upsert_vitals(db, visit_id, vitals_fields, recorded_by)
         db.commit()
         db.refresh(vitals)
 
@@ -628,7 +631,7 @@ class VisitService:
         ):
             raise NotFoundError(PATIENT_NOT_FOUND)
 
-        rows = repository.get_vitals_trend_by_patient(db, patient_id, limit)
+        rows = self.repo.get_vitals_trend_by_patient(db, patient_id, limit)
         result = [
             VitalsWithDateResponse(
                 vital_id=vitals.vital_id,
@@ -656,7 +659,7 @@ class VisitService:
     def get_visit_summary(
         self, db: Session, visit_id: UUID, user_id: UUID
     ) -> VisitSummaryResponse:
-        visit = repository.get_visit_by_id(db, visit_id)
+        visit = self.repo.get_visit_by_id(db, visit_id)
         if visit is None:
             raise NotFoundError(VISIT_NOT_FOUND)
 
