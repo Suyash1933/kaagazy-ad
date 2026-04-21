@@ -46,7 +46,7 @@ interface Doctor {
   initials: string;
   name: string;
   specialty: string;
-  status: "Present" | "On Leave";
+  status: "Present" | "On Leave" | "Not Available";
   rating: number;
   patients: number;
   fees: string;
@@ -59,6 +59,19 @@ interface Doctor {
   phone: string;
   email: string;
 }
+
+const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  Present:        { label: "Present",       cls: "text-green-600 bg-green-50 border-green-200" },
+  Break:          { label: "Break",         cls: "text-yellow-600 bg-yellow-50 border-yellow-200" },
+  "On Leave":     { label: "On Leave",      cls: "text-red-500 bg-red-50 border-red-200" },
+  Absent:         { label: "Absent",        cls: "text-red-500 bg-red-50 border-red-200" },
+  "Not Available":{ label: "Not Available", cls: "text-slate-500 bg-slate-100 border-slate-200" },
+};
+
+const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
+  const s = STATUS_BADGE[status] ?? { label: status, cls: "text-slate-500 bg-slate-100 border-slate-200" };
+  return <span className={`text-xs font-medium border px-2 py-0.5 rounded-full ${s.cls}`}>{s.label}</span>;
+};
 
 function getInitials(name: string): string {
   return name.replace(/^Dr\.\s*/i, "").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -80,7 +93,7 @@ function fmtShortRange(start: string, end: string): string {
 function toDoctor(item: DoctorRosterItem): Doctor {
   const DAYS_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const statusMap: Record<string, Doctor["status"]> = {
-    Present: "Present", Break: "Present", "On Leave": "On Leave", Absent: "On Leave",
+    Present: "Present", Break: "Present", "On Leave": "On Leave", Absent: "On Leave", "Not Available": "Not Available",
   };
   const first = item.availability_schedules[0];
   const schedTime = first ? `${fmt12(first.start_time)} - ${fmt12(first.end_time)}` : "";
@@ -366,7 +379,7 @@ const EditDoctorForm: React.FC<EditDoctorFormProps> = ({ doc, onSave, onCancel }
         qualifications: form.qualifications || undefined,
         room_location: form.location || undefined,
         phone: form.phone || undefined,
-        status: form.status === "Present" ? "Present" : "On Leave",
+        status: form.status,
       });
       onSave(form);
     } catch {
@@ -416,7 +429,10 @@ const EditDoctorForm: React.FC<EditDoctorFormProps> = ({ doc, onSave, onCancel }
               <label className="text-xs font-medium text-slate-600">Status</label>
               <select className={inputCls + " cursor-pointer"} value={form.status} onChange={(e) => set("status", e.target.value as Doctor["status"])}>
                 <option value="Present">Present</option>
+                <option value="Break">Break</option>
                 <option value="On Leave">On Leave</option>
+                <option value="Absent">Absent</option>
+                <option value="Not Available">Not Available</option>
               </select>
             </div>
           </div>
@@ -460,10 +476,7 @@ const DoctorModal: React.FC<DoctorModalProps> = ({ doc, rosterItem, canEdit, onC
                 <p className="text-base font-bold text-slate-900">{doc.name}</p>
                 <p className="text-sm text-slate-500">{doc.specialty}</p>
                 <div className="mt-1.5">
-                  {doc.status === "Present"
-                    ? <span className="text-xs font-medium text-green-600 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">Present</span>
-                    : <span className="text-xs font-medium text-red-500 bg-red-50 border border-red-200 px-2.5 py-0.5 rounded-full">On Leave</span>
-                  }
+                  <StatusBadge status={doc.status} />
                 </div>
               </div>
             </div>
@@ -747,10 +760,7 @@ const RosterPage: React.FC = () => {
                         <p className="text-sm font-semibold text-slate-800 truncate">{doc.name}</p>
                         <p className="text-xs text-slate-400 mt-0.5">{doc.specialty}</p>
                         <div className="flex items-center gap-2 mt-1.5">
-                          {doc.status === "Present"
-                            ? <span className="text-xs font-medium text-green-600 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">Present</span>
-                            : <span className="text-xs font-medium text-red-500 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">On Leave</span>
-                          }
+                          <StatusBadge status={doc.status} />
                         </div>
                       </div>
                     </button>

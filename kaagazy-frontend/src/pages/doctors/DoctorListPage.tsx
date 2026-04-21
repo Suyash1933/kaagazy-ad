@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { logger } from "../../utils/logger";
 import { toast } from "react-toastify";
 import Sidebar from "../../components/Sidebar";
 import { DoctorAPI, DoctorListItem, DoctorFull } from "../../services/doctor.service";
@@ -8,7 +9,6 @@ import { EditDoctorModal } from "../../components/doctors/EditDoctorModal";
 import { PhoneIcon, MailIcon } from "../../components/icons";
 import { OnboardingAPI } from "../../services/onboarding.service";
 // ── Helpers ──────────────────────────────────────────────────────────────────
-const AVATAR_COLORS = ["#00B8DB","#8B5CF6","#059669","#F59E0B","#2563EB","#DC2626","#EC4899"];
 const getInitials = (name: string) =>
   name.replace(/^Dr\.\s*/i,"").split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase();
 
@@ -29,17 +29,10 @@ const STATUS_STYLE: Record<string,{pill:string;dot:string}> = {
   Present:   { pill:"bg-green-50 text-green-600 border border-green-200",  dot:"bg-green-500" },
   Break:     { pill:"bg-yellow-50 text-yellow-600 border border-yellow-200", dot:"bg-yellow-500" },
   "On Leave":{ pill:"bg-red-50 text-red-500 border border-red-200",        dot:"bg-red-500" },
-  Absent:    { pill:"bg-gray-100 text-gray-500 border border-gray-200",    dot:"bg-gray-400" },
+  Absent:          { pill:"bg-gray-100 text-gray-500 border border-gray-200",    dot:"bg-gray-400" },
+  "Not Available": { pill:"bg-slate-100 text-slate-500 border border-slate-200", dot:"bg-slate-400" },
 };
 
-const DEPT_COLORS: Record<string,string> = {
-  Cardiology:"bg-blue-50 text-blue-600",
-  Dermatology:"bg-pink-50 text-pink-600",
-  Orthopedics:"bg-green-50 text-green-600",
-  Neurology:"bg-purple-50 text-purple-600",
-  Pediatrics:"bg-orange-50 text-orange-600",
-  "General Medicine":"bg-teal-50 text-teal-600",
-};
 // ── Inline SVG Icons matching Figma exactly ──────────────────────────────────
 const GradCapIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -263,11 +256,11 @@ export const DoctorListPage: React.FC = () => {
 useEffect(() => {
   OnboardingAPI.getMe()
     .then(me => {
-      console.log("[DoctorListPage] getMe role:", me.role); // ← add this temporarily
+      logger.info("DoctorListPage role loaded", me.role);
       setCurrentRole(me.role ?? "");
     })
     .catch(err => {
-      console.error("[DoctorListPage] getMe failed:", err); // ← add this temporarily
+      logger.error("[DoctorListPage] getMe failed", err instanceof Error ? err.message : String(err));
       // getMe failed — default to showing admin controls
       // Backend role guard still protects actual API calls
       setCurrentRole("Admin");
