@@ -17,6 +17,7 @@ from app.modules.user.schemas import UserRole
 # All other connection parameters (host, port, credentials) remain identical to the
 # main DATABASE_URL so tests run against a local throwaway database.
 _TEST_DATABASE_URL = re.sub(r"/[^/]+$", "/kaagazy_test", settings.DATABASE_URL)
+assert "test" in _TEST_DATABASE_URL, "Refusing to run tests against non-test database!"
 
 engine = create_engine(_TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
