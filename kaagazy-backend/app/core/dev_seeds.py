@@ -24,6 +24,7 @@ def run_dev_seeds() -> None:
             doctor_service.seed_test_doctor(db, user.clinic_id, MOCK_USER_ID)
             logger.info("Dev seed: test doctor ensured for clinic %s", user.clinic_id)
     except Exception:
+        db.rollback()
         logger.warning("Dev seed failed (non-fatal)", exc_info=True)
     finally:
         db.close()

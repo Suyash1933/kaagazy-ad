@@ -85,8 +85,8 @@ def create_doctor(
 
 @router.get("/doctors", response_model=BaseAPIResponse[List[DoctorListItem]])
 def list_doctors(
-    search: Optional[str] = Query(None),
-    department: Optional[str] = Query(None),
+    search: Optional[str] = Query(None, max_length=200),
+    department: Optional[str] = Query(None, max_length=100),
     is_active: Optional[bool] = Query(None),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
