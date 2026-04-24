@@ -334,7 +334,7 @@ def get_appointment(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    appt = appointment_service.get_appointment(db, appointment_id)
+    appt = appointment_service.get_appointment(db, appointment_id, clinic_id=current_user.clinic_id)
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
@@ -366,7 +366,7 @@ def confirm_appointment(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_ADMIN, ROLE_RECEPTIONIST)
-    appt = appointment_service.get_appointment(db, appointment_id)
+    appt = appointment_service.get_appointment(db, appointment_id, clinic_id=current_user.clinic_id)
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
@@ -396,7 +396,7 @@ def cancel_appointment(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR)
-    appt = appointment_service.get_appointment(db, appointment_id)
+    appt = appointment_service.get_appointment(db, appointment_id, clinic_id=current_user.clinic_id)
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
@@ -445,7 +445,7 @@ def reschedule_appointment(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_ADMIN, ROLE_RECEPTIONIST)
-    appt = appointment_service.get_appointment(db, appointment_id)
+    appt = appointment_service.get_appointment(db, appointment_id, clinic_id=current_user.clinic_id)
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
@@ -481,7 +481,7 @@ def checkin_appointment(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_ADMIN, ROLE_RECEPTIONIST)
-    appt = appointment_service.get_appointment(db, appointment_id)
+    appt = appointment_service.get_appointment(db, appointment_id, clinic_id=current_user.clinic_id)
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
@@ -514,7 +514,7 @@ def complete_appointment(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_DOCTOR, ROLE_ADMIN)
-    appt = appointment_service.get_appointment(db, appointment_id)
+    appt = appointment_service.get_appointment(db, appointment_id, clinic_id=current_user.clinic_id)
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
@@ -556,7 +556,7 @@ def mark_no_show(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_ADMIN, ROLE_RECEPTIONIST)
-    appt = appointment_service.get_appointment(db, appointment_id)
+    appt = appointment_service.get_appointment(db, appointment_id, clinic_id=current_user.clinic_id)
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)

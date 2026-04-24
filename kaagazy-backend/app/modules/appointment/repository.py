@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from app.modules.appointment.models import Appointment, AppointmentSlot, WaitlistEntry
 from app.modules.appointment.schemas import SlotCreate
-from app.modules.doctor.models import Doctor
 
 
 class AppointmentRepository:
@@ -101,8 +100,16 @@ class AppointmentRepository:
             db.flush()
         return appt
 
-    def get_appointment_by_id(self, db: Session, appointment_id: UUID) -> Optional[Appointment]:
-        return db.query(Appointment).filter(Appointment.appointment_id == appointment_id).first()
+    def get_appointment_by_id(
+        self,
+        db: Session,
+        appointment_id: UUID,
+        clinic_id: Optional[UUID] = None,
+    ) -> Optional[Appointment]:
+        q = db.query(Appointment).filter(Appointment.appointment_id == appointment_id)
+        if clinic_id is not None:
+            q = q.filter(Appointment.clinic_id == clinic_id)
+        return q.first()
 
     def list_appointments(
         self,
@@ -202,10 +209,6 @@ class AppointmentRepository:
             q = q.filter(WaitlistEntry.slot_id == slot_id)
         return q.order_by(WaitlistEntry.slot_id, WaitlistEntry.position).all()
 
-    # ── Doctor ────────────────────────────────────────────────────────────────
-
-    def get_doctor_by_id(self, db: Session, doctor_id: UUID) -> Optional[Doctor]:
-        return db.query(Doctor).filter(Doctor.doctor_id == doctor_id).first()
 
 
 appointment_repo = AppointmentRepository()

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.appointment.models import Appointment, AppointmentSlot, WaitlistEntry
 from app.modules.appointment.repository import appointment_repo
+from app.modules.doctor.repository import doctor_repo
 from app.modules.appointment.schemas import (
     AppointmentCreate,
     AppointmentRescheduleRequest,
@@ -84,7 +85,7 @@ class AppointmentService:
 
     def _check_doctor_available(self, db: Session, doctor_id: UUID) -> None:
         """Raise 422 if doctor is on leave or marked unavailable."""
-        doctor = appointment_repo.get_doctor_by_id(db, doctor_id)
+        doctor = doctor_repo.get_by_id(db=db, doctor_id=doctor_id)
         if not doctor:
             raise HTTPException(status_code=404, detail="Doctor not found")
         if doctor.status in ("On Leave", "Absent"):
@@ -220,8 +221,10 @@ class AppointmentService:
         )
         return appt
 
-    def get_appointment(self, db: Session, appointment_id: UUID) -> Optional[Appointment]:
-        return appointment_repo.get_appointment_by_id(db, appointment_id)
+    def get_appointment(
+        self, db: Session, appointment_id: UUID, clinic_id: Optional[UUID] = None
+    ) -> Optional[Appointment]:
+        return appointment_repo.get_appointment_by_id(db, appointment_id, clinic_id=clinic_id)
 
     def list_appointments(
         self,
