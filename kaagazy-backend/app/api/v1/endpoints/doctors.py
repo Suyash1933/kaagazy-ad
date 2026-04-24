@@ -69,7 +69,7 @@ def create_doctor(
         action="CREATE_DOCTOR",
         resource_type="doctor",
         resource_id=str(doctor.doctor_id),
-        detail=f"Created doctor '{doctor.name}' (dept={doctor.department}) in clinic {current_user.clinic_id}",
+        detail=f"clinic_id={current_user.clinic_id} dept={doctor.department}",
     )
     logger.info(
         "CREATE_DOCTOR success: doctor_id=%s clinic_id=%s created_by=%s",
@@ -104,11 +104,7 @@ def list_doctors(
         user_id=current_user.user_id,
         action="LIST_DOCTORS",
         resource_type="doctor",
-        detail=(
-            f"Listed doctors for clinic {current_user.clinic_id} "
-            f"[search={search!r} department={department!r} is_active={is_active} "
-            f"skip={skip} limit={limit}] → {len(doctors)} result(s)"
-        ),
+        detail=f"clinic_id={current_user.clinic_id} department={department!r} is_active={is_active} skip={skip} limit={limit} results={len(doctors)}",
     )
     logger.info(
         "LIST_DOCTORS: clinic_id=%s results=%d",
@@ -139,6 +135,13 @@ def list_roster(
         clinic_id=current_user.clinic_id,
         is_active=True,
     )
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="LIST_ROSTER",
+        resource_type="doctor",
+        detail=f"clinic_id={current_user.clinic_id} results={len(doctors)}",
+    )
     logger.info(
         "LIST_ROSTER: clinic_id=%s results=%d",
         current_user.clinic_id,
@@ -157,6 +160,13 @@ def list_departments(
     db: Session = Depends(get_db),
 ):
     departments = doctor_service.get_departments(db=db, clinic_id=current_user.clinic_id)
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="LIST_DEPARTMENTS",
+        resource_type="doctor",
+        detail=f"clinic_id={current_user.clinic_id} count={len(departments)}",
+    )
     logger.info(
         "LIST_DEPARTMENTS: clinic_id=%s count=%d",
         current_user.clinic_id,
@@ -203,7 +213,7 @@ def update_doctor(
         action="UPDATE_DOCTOR",
         resource_type="doctor",
         resource_id=str(doctor_id),
-        detail=f"Updated doctor '{existing.name}' in clinic {current_user.clinic_id}; fields={list(doctor_in.model_dump(exclude_unset=True).keys())}",
+        detail=f"clinic_id={current_user.clinic_id} fields={list(doctor_in.model_dump(exclude_unset=True).keys())}",
     )
     logger.info(
         "UPDATE_DOCTOR success: doctor_id=%s clinic_id=%s updated_by=%s",
@@ -243,10 +253,7 @@ def update_doctor_status(
         action="UPDATE_DOCTOR_STATUS",
         resource_type="doctor",
         resource_id=str(doctor_id),
-        detail=(
-            f"Status changed for doctor '{existing.name}' in clinic {current_user.clinic_id}: "
-            f"{previous_status!r} → {status_in.status!r}"
-        ),
+        detail=f"clinic_id={current_user.clinic_id} {previous_status!r} → {status_in.status!r}",
     )
     logger.info(
         "UPDATE_DOCTOR_STATUS success: doctor_id=%s %r -> %r updated_by=%s",
@@ -269,7 +276,6 @@ def delete_doctor(
     if not existing:
         raise HTTPException(status_code=404, detail="Doctor not found")
     _require_same_clinic(existing, current_user.clinic_id)
-    doctor_name = existing.name  # capture before delete
     doctor_service.delete_doctor(db=db, doctor_id=doctor_id)
     write_audit_log(
         db=db,
@@ -277,7 +283,7 @@ def delete_doctor(
         action="DELETE_DOCTOR",
         resource_type="doctor",
         resource_id=str(doctor_id),
-        detail=f"Deleted doctor '{doctor_name}' from clinic {current_user.clinic_id}",
+        detail=f"clinic_id={current_user.clinic_id}",
     )
     logger.info(
         "DELETE_DOCTOR success: doctor_id=%s clinic_id=%s deleted_by=%s",
