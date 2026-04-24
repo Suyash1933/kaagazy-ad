@@ -426,31 +426,14 @@ def _apply_migrations() -> None:
                 created_by UUID REFERENCES users(user_id)
             )
         """))
-        
-        conn.execute(
-            text("""
-            DO $$
-            DECLARE v_cname TEXT;
-            BEGIN
-                FOR v_cname IN
-                    SELECT rc.constraint_name
-                    FROM information_schema.referential_constraints rc
-                    JOIN information_schema.key_column_usage kcu
-                        ON kcu.constraint_name = rc.constraint_name
-                    WHERE kcu.table_name = 'visits'
-                      AND kcu.column_name = 'doctor_id'
-                LOOP
-                    EXECUTE 'ALTER TABLE visits DROP CONSTRAINT ' || quote_ident(v_cname);
-                END LOOP;
- 
-                ALTER TABLE visits
-                    ADD CONSTRAINT fk_visits_doctor_id
-                    FOREIGN KEY (doctor_id)
-                    REFERENCES doctors(doctor_id)
-                    ON DELETE RESTRICT;
-            END $$;
-        """)
-        )
+
+        # ── Doctor soft-delete columns ─────────────────────────────────────
+        conn.execute(text(
+            "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP WITH TIME ZONE"
+        ))
+        conn.execute(text(
+            "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS deleted_by UUID"
+        ))
 
     logger.info("Schema migrations applied")
 
@@ -520,22 +503,8 @@ async def lifespan(app: FastAPI):
 
     # Auto-seed test doctor in local dev (no-auth mode only)
     if not settings.AUTH_ENABLED:
-        try:
-            from app.core.db import SessionLocal as _SessionLocal
-            from app.core.constants import MOCK_USER_ID as _MOCK_USER_ID
-            from app.modules.user.models import User as _User
-            from app.modules.doctor.services import doctor_service as _doctor_service
-
-            _db = _SessionLocal()
-            try:
-                _user = _db.query(_User).filter(_User.user_id == _MOCK_USER_ID).first()
-                if _user and _user.clinic_id:
-                    _doctor_service.seed_test_doctor(_db, _user.clinic_id, _MOCK_USER_ID)
-                    logger.info("Dev seed: test doctor ensured for clinic %s", _user.clinic_id)
-            finally:
-                _db.close()
-        except Exception:
-            logger.warning("Dev seed failed (non-fatal)", exc_info=True)
+        from app.core.dev_seeds import run_dev_seeds
+        run_dev_seeds()
 
     logger.info("Application startup complete")
     yield
@@ -572,6 +541,7 @@ app.include_router(prescriptions_router, prefix="/api/v1", tags=["prescriptions"
 app.include_router(soap_note_router, prefix="/api/v1", tags=["soap-notes"])
 app.include_router(doctors.router, prefix="/api/v1", tags=["doctors"])
 app.include_router(appointments_router, prefix="/api/v1", tags=["appointments"])
+
 
 @app.get("/")
 async def root():

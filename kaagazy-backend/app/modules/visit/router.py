@@ -11,9 +11,9 @@ from app.core.constants import ACCESS_DENIED_DETAIL, ROLE_DOCTOR
 from app.core.error_messages import DOCTOR_ROLE_REQUIRED, PATIENT_NOT_FOUND, VISIT_NOT_FOUND
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
-from app.modules.patient.models import Patient
-from app.modules.visit.models import Visit
 from typing import Optional
+from app.modules.visit.models import Visit
+from app.modules.visit.repository import get_patient_clinic_id, get_visit_by_id
 from app.modules.appointment.services import appointment_service
 from app.modules.visit.schemas import (
     SoapPatchUpdate,
@@ -37,21 +37,27 @@ def _require_patient_clinic(
     db: Session, patient_id: UUID, clinic_id: UUID | None
 ) -> None:
     if clinic_id is None:
-        return
-    row = db.query(Patient.clinic_id).filter(Patient.patient_id == patient_id).first()
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=PATIENT_NOT_FOUND)
-    if row.clinic_id != clinic_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL)
+        return  # AUTH_ENABLED=False (dev/test)
+    patient_clinic = get_patient_clinic_id(db, patient_id)
+    if patient_clinic is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=PATIENT_NOT_FOUND
+        )
+    if patient_clinic != clinic_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED_DETAIL
+        )
 
 
 def _require_visit_clinic(db: Session, visit_id: UUID, clinic_id: UUID | None) -> None:
     if clinic_id is None:
-        return
-    row = db.query(Visit.patient_id).filter(Visit.visit_id == visit_id).first()
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=VISIT_NOT_FOUND)
-    _require_patient_clinic(db, row.patient_id, clinic_id)
+        return  # AUTH_ENABLED=False (dev/test)
+    visit = get_visit_by_id(db, visit_id)
+    if visit is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=VISIT_NOT_FOUND
+        )
+    _require_patient_clinic(db, visit.patient_id, clinic_id)
 
 
 def _now() -> datetime:

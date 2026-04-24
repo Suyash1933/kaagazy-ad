@@ -30,7 +30,7 @@ class DoctorCreate(BaseModel):
     room_location: Optional[str] = Field(None, max_length=100)
     phone: Optional[str] = Field(None, max_length=20)
     email: Optional[str] = Field(None, max_length=100)
-    status: Optional[Literal["Present", "Break", "On Leave", "Absent"]] = "Present"
+    status: Optional[Literal["Present", "Break", "On Leave", "Absent", "Not Available"]] = "Present"
     availability_schedules: Optional[List[AvailabilityScheduleCreate]] = []
 
 
@@ -45,7 +45,7 @@ class DoctorUpdate(BaseModel):
     room_location: Optional[str] = Field(None, max_length=100)
     phone: Optional[str] = Field(None, max_length=20)
     email: Optional[str] = Field(None, max_length=100)
-    status: Optional[Literal["Present", "Break", "On Leave", "Absent"]] = None
+    status: Optional[Literal["Present", "Break", "On Leave", "Absent", "Not Available"]] = None
     is_active: Optional[bool] = None
     availability_schedules: Optional[List[AvailabilityScheduleCreate]] = None
 
@@ -87,6 +87,10 @@ class DoctorListItem(BaseModel):
     is_active: bool
     availability_schedules: List[AvailabilityScheduleResponse] = []
     
+class DoctorStatusUpdate(BaseModel):
+    status: Literal["Present", "Break", "On Leave", "Absent", "Not Available"]
+
+
 class DoctorRosterItem(BaseModel):
     """Shape returned by GET /doctors/roster — everything RosterPage needs."""
     model_config = ConfigDict(from_attributes=True)

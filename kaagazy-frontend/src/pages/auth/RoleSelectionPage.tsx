@@ -122,13 +122,11 @@ const RoleSelectionPage: React.FC = () => {
     };
   }, [navigate]);
 
-  const handleSelectAdmin = async () => {
+  const handleSelectRole = async (role: "Admin" | "Doctor") => {
     setIsSubmitting(true);
     setError(null);
     try {
-      // Use the backend admin API to set the role — works for both
-      // email/password and Google OAuth users (no access-token scope required).
-      await OnboardingAPI.setRole("Admin");
+      await OnboardingAPI.setRole(role);
       navigate("/onboarding/clinic-details", { replace: true });
     } catch (err: any) {
       setError(err?.message || "Failed to set role. Please try again.");
@@ -160,17 +158,14 @@ const RoleSelectionPage: React.FC = () => {
         {/* ── Admin card (active) ── */}
         <button
           type="button"
-          onClick={handleSelectAdmin}
+          onClick={() => handleSelectRole("Admin")}
           disabled={isSubmitting}
           className="group w-full rounded-2xl border-2 border-[#0066ff] bg-white p-5 text-left transition-all duration-200 hover:bg-blue-50/40 hover:shadow-md disabled:cursor-wait disabled:opacity-60"
         >
           <div className="flex items-center gap-4">
-            {/* Icon */}
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-[#0066ff]">
               <BuildingIcon />
             </div>
-
-            {/* Text */}
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-base font-semibold text-slate-900">
@@ -185,23 +180,30 @@ const RoleSelectionPage: React.FC = () => {
           </div>
         </button>
 
-        {/* ── Doctor card (coming soon) ── */}
-        <div className="relative w-full rounded-2xl border border-slate-200 bg-slate-50 p-5">
-          <span className="absolute right-4 top-4 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700">
-            Coming soon
-          </span>
+        {/* ── Doctor card ── */}
+        <button
+          type="button"
+          onClick={() => handleSelectRole("Doctor")}
+          disabled={isSubmitting}
+          className="group w-full rounded-2xl border-2 border-[#0066ff] bg-white p-5 text-left transition-all duration-200 hover:bg-blue-50/40 hover:shadow-md disabled:cursor-wait disabled:opacity-60"
+        >
           <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-400">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-[#0066ff]">
               <StethoscopeIcon />
             </div>
-            <div className="flex-1 min-w-0 pr-24">
-              <p className="text-base font-semibold text-slate-400">Doctor</p>
-              <p className="mt-0.5 text-sm text-slate-400">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-base font-semibold text-slate-900">
+                  {isSubmitting ? "Setting up…" : "Doctor"}
+                </span>
+                <ArrowRightIcon />
+              </div>
+              <p className="mt-0.5 text-sm text-slate-500">
                 Manage appointments, consultations and prescriptions.
               </p>
             </div>
           </div>
-        </div>
+        </button>
 
         {/* ── Receptionist card (coming soon) ── */}
         <div className="relative w-full rounded-2xl border border-slate-200 bg-slate-50 p-5">

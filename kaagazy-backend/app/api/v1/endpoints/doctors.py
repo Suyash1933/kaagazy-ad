@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import CurrentUser, get_current_user
-from app.core.audit import write_audit_log
+from app.core.audit import write_audit_log, write_audit_log_inline
 from app.core.constants import ACCESS_DENIED_DETAIL, ROLE_ADMIN
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
@@ -62,15 +62,18 @@ def create_doctor(
         data=doctor_in,
         clinic_id=current_user.clinic_id,
         created_by=current_user.user_id,
+        commit=False,
     )
-    write_audit_log(
+    write_audit_log_inline(
         db=db,
         user_id=current_user.user_id,
         action="CREATE_DOCTOR",
         resource_type="doctor",
         resource_id=str(doctor.doctor_id),
-        detail=f"Created doctor '{doctor.name}' (dept={doctor.department}) in clinic {current_user.clinic_id}",
+        detail=f"clinic_id={current_user.clinic_id} dept={doctor.department}",
     )
+    db.commit()
+    db.refresh(doctor)
     logger.info(
         "CREATE_DOCTOR success: doctor_id=%s clinic_id=%s created_by=%s",
         doctor.doctor_id,
@@ -82,8 +85,8 @@ def create_doctor(
 
 @router.get("/doctors", response_model=BaseAPIResponse[List[DoctorListItem]])
 def list_doctors(
-    search: Optional[str] = Query(None),
-    department: Optional[str] = Query(None),
+    search: Optional[str] = Query(None, max_length=200),
+    department: Optional[str] = Query(None, max_length=100),
     is_active: Optional[bool] = Query(None),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
@@ -104,11 +107,7 @@ def list_doctors(
         user_id=current_user.user_id,
         action="LIST_DOCTORS",
         resource_type="doctor",
-        detail=(
-            f"Listed doctors for clinic {current_user.clinic_id} "
-            f"[search={search!r} department={department!r} is_active={is_active} "
-            f"skip={skip} limit={limit}] → {len(doctors)} result(s)"
-        ),
+        detail=f"clinic_id={current_user.clinic_id} department={department!r} is_active={is_active} skip={skip} limit={limit} results={len(doctors)}",
     )
     logger.info(
         "LIST_DOCTORS: clinic_id=%s results=%d",
@@ -139,6 +138,13 @@ def list_roster(
         clinic_id=current_user.clinic_id,
         is_active=True,
     )
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="LIST_ROSTER",
+        resource_type="doctor",
+        detail=f"clinic_id={current_user.clinic_id} results={len(doctors)}",
+    )
     logger.info(
         "LIST_ROSTER: clinic_id=%s results=%d",
         current_user.clinic_id,
@@ -157,6 +163,13 @@ def list_departments(
     db: Session = Depends(get_db),
 ):
     departments = doctor_service.get_departments(db=db, clinic_id=current_user.clinic_id)
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="LIST_DEPARTMENTS",
+        resource_type="doctor",
+        detail=f"clinic_id={current_user.clinic_id} count={len(departments)}",
+    )
     logger.info(
         "LIST_DEPARTMENTS: clinic_id=%s count=%d",
         current_user.clinic_id,
@@ -175,6 +188,14 @@ def get_doctor(
     if not doctor:
         raise HTTPException(status_code=404, detail="Doctor not found")
     _require_same_clinic(doctor, current_user.clinic_id)
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="GET_DOCTOR",
+        resource_type="doctor",
+        resource_id=str(doctor_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
     logger.info(
         "GET_DOCTOR: doctor_id=%s clinic_id=%s requested_by=%s",
         doctor_id,
@@ -196,15 +217,19 @@ def update_doctor(
     if not existing:
         raise HTTPException(status_code=404, detail="Doctor not found")
     _require_same_clinic(existing, current_user.clinic_id)
-    doctor = doctor_service.update_doctor(db=db, doctor_id=doctor_id, data=doctor_in)
-    write_audit_log(
+    doctor = doctor_service.update_doctor(db=db, doctor_id=doctor_id, data=doctor_in, commit=False)
+    if not doctor:
+        raise HTTPException(status_code=404, detail="Doctor not found")
+    write_audit_log_inline(
         db=db,
         user_id=current_user.user_id,
         action="UPDATE_DOCTOR",
         resource_type="doctor",
         resource_id=str(doctor_id),
-        detail=f"Updated doctor '{existing.name}' in clinic {current_user.clinic_id}; fields={list(doctor_in.model_dump(exclude_unset=True).keys())}",
+        detail=f"clinic_id={current_user.clinic_id} fields={list(doctor_in.model_dump(exclude_unset=True).keys())}",
     )
+    db.commit()
+    db.refresh(doctor)
     logger.info(
         "UPDATE_DOCTOR success: doctor_id=%s clinic_id=%s updated_by=%s",
         doctor_id,
@@ -236,18 +261,20 @@ def update_doctor_status(
         db=db,
         doctor_id=doctor_id,
         data=DoctorUpdate(status=status_in.status),
+        commit=False,
     )
-    write_audit_log(
+    if not doctor:
+        raise HTTPException(status_code=404, detail="Doctor not found")
+    write_audit_log_inline(
         db=db,
         user_id=current_user.user_id,
         action="UPDATE_DOCTOR_STATUS",
         resource_type="doctor",
         resource_id=str(doctor_id),
-        detail=(
-            f"Status changed for doctor '{existing.name}' in clinic {current_user.clinic_id}: "
-            f"{previous_status!r} → {status_in.status!r}"
-        ),
+        detail=f"clinic_id={current_user.clinic_id} {previous_status!r} → {status_in.status!r}",
     )
+    db.commit()
+    db.refresh(doctor)
     logger.info(
         "UPDATE_DOCTOR_STATUS success: doctor_id=%s %r -> %r updated_by=%s",
         doctor_id,
@@ -269,16 +296,16 @@ def delete_doctor(
     if not existing:
         raise HTTPException(status_code=404, detail="Doctor not found")
     _require_same_clinic(existing, current_user.clinic_id)
-    doctor_name = existing.name  # capture before delete
-    doctor_service.delete_doctor(db=db, doctor_id=doctor_id)
-    write_audit_log(
+    doctor_service.delete_doctor(db=db, doctor_id=doctor_id, deleted_by=current_user.user_id, commit=False)
+    write_audit_log_inline(
         db=db,
         user_id=current_user.user_id,
         action="DELETE_DOCTOR",
         resource_type="doctor",
         resource_id=str(doctor_id),
-        detail=f"Deleted doctor '{doctor_name}' from clinic {current_user.clinic_id}",
+        detail=f"clinic_id={current_user.clinic_id}",
     )
+    db.commit()
     logger.info(
         "DELETE_DOCTOR success: doctor_id=%s clinic_id=%s deleted_by=%s",
         doctor_id,

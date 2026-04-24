@@ -27,7 +27,7 @@ class Doctor(Base):
     phone = Column(String(20), nullable=True)
     email = Column(String(100), nullable=True)
 
-    # "Present" | "Break" | "On Leave" | "Absent"
+    # "Present" | "Break" | "On Leave" | "Absent" | "Not Available"
     status = Column(String(20), nullable=False, default="Present")
     is_active = Column(Boolean, default=True, nullable=False)
 
@@ -39,6 +39,8 @@ class Doctor(Base):
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    deleted_by = Column(PG_UUID(as_uuid=True), nullable=True)
 
     availability_schedules = relationship(
         "DoctorAvailabilitySchedule", back_populates="doctor", cascade="all, delete-orphan"

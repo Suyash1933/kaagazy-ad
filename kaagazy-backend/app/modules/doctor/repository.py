@@ -1,6 +1,7 @@
 """Doctor repository — all database access for Doctor models lives here."""
 
 import logging
+from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import UUID
 
@@ -24,6 +25,7 @@ class DoctorRepository:
         clinic_id: UUID,
         created_by: UUID,
         user_id: Optional[UUID] = None,
+        commit: bool = True,
     ) -> Doctor:
         doctor = Doctor(
             clinic_id=clinic_id,
@@ -44,14 +46,19 @@ class DoctorRepository:
         db.add(doctor)
         db.flush()  # get doctor_id before inserting schedules
         self._replace_schedules(db, doctor.doctor_id, data.availability_schedules or [])
-        db.commit()
-        db.refresh(doctor)
+        if commit:
+            db.commit()
+            db.refresh(doctor)
         return doctor
 
     # ── Read ──────────────────────────────────────────────────────────────────
 
     def get_by_id(self, db: Session, doctor_id: UUID) -> Optional[Doctor]:
-        return db.query(Doctor).filter(Doctor.doctor_id == doctor_id).first()
+        return (
+            db.query(Doctor)
+            .filter(Doctor.doctor_id == doctor_id, Doctor.deleted_at.is_(None))
+            .first()
+        )
 
     def list(
         self,
@@ -63,14 +70,19 @@ class DoctorRepository:
         skip: int = 0,
         limit: int = 100,
     ) -> List[Doctor]:
-        q = db.query(Doctor).filter(Doctor.clinic_id == clinic_id)
+        q = db.query(Doctor).filter(
+            Doctor.clinic_id == clinic_id,
+            Doctor.deleted_at.is_(None),
+        )
         if search:
-            p = f"%{search}%"
+            # Escape LIKE wildcards so user-supplied % and _ are treated as literals.
+            safe = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            p = f"%{safe}%"
             q = q.filter(
                 or_(
-                    func.lower(Doctor.name).like(func.lower(p)),
-                    func.lower(Doctor.specialization).like(func.lower(p)),
-                    func.lower(Doctor.department).like(func.lower(p)),
+                    func.lower(Doctor.name).like(func.lower(p), escape="\\"),
+                    func.lower(Doctor.specialization).like(func.lower(p), escape="\\"),
+                    func.lower(Doctor.department).like(func.lower(p), escape="\\"),
                 )
             )
         if department:
@@ -82,7 +94,11 @@ class DoctorRepository:
     def get_departments(self, db: Session, clinic_id: UUID) -> List[str]:
         rows = (
             db.query(Doctor.department)
-            .filter(Doctor.clinic_id == clinic_id, Doctor.is_active == True)
+            .filter(
+                Doctor.clinic_id == clinic_id,
+                Doctor.is_active == True,
+                Doctor.deleted_at.is_(None),
+            )
             .distinct()
             .order_by(Doctor.department)
             .all()
@@ -91,7 +107,7 @@ class DoctorRepository:
 
     # ── Update ────────────────────────────────────────────────────────────────
 
-    def update(self, db: Session, doctor_id: UUID, data: DoctorUpdate) -> Optional[Doctor]:
+    def update(self, db: Session, doctor_id: UUID, data: DoctorUpdate, commit: bool = True) -> Optional[Doctor]:
         doctor = self.get_by_id(db, doctor_id)
         if not doctor:
             return None
@@ -107,16 +123,25 @@ class DoctorRepository:
             # through the window between the DELETE and the new INSERTs.
             self._replace_schedules(db, doctor_id, data.availability_schedules)
 
-        db.commit()
-        db.refresh(doctor)
+        if commit:
+            db.commit()
+            db.refresh(doctor)
+        else:
+            db.flush()
         return doctor
 
     # ── Delete ────────────────────────────────────────────────────────────────
 
-    def delete(self, db: Session, doctor_id: UUID) -> None:
-        # Schedules are deleted automatically via CASCADE on the FK
-        db.query(Doctor).filter(Doctor.doctor_id == doctor_id).delete()
-        db.commit()
+    def delete(self, db: Session, doctor_id: UUID, deleted_by: Optional[UUID] = None, commit: bool = True) -> None:
+        doctor = self.get_by_id(db, doctor_id)
+        if not doctor:
+            return
+        doctor.deleted_at = datetime.now(timezone.utc)
+        doctor.deleted_by = deleted_by
+        if commit:
+            db.commit()
+        else:
+            db.flush()
 
     # ── Internal helpers ──────────────────────────────────────────────────────
 

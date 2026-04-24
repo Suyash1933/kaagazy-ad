@@ -28,6 +28,29 @@ class AuditLog(Base):
     )
 
 
+def write_audit_log_inline(
+    db: Session,
+    user_id: UUID,
+    action: str,
+    resource_type: Optional[str] = None,
+    resource_id: Optional[str] = None,
+    detail: Optional[str] = None,
+) -> None:
+    """Add an audit log entry to the caller's existing session (flush only — caller commits).
+
+    Use this for write endpoints so the mutation and its audit log are committed atomically.
+    """
+    entry = AuditLog(
+        user_id=user_id,
+        action=action,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        detail=detail,
+    )
+    db.add(entry)
+    db.flush()
+
+
 def write_audit_log(
     db: Session,
     user_id: UUID,
@@ -36,9 +59,9 @@ def write_audit_log(
     resource_id: Optional[str] = None,
     detail: Optional[str] = None,
 ) -> None:
-    """
-    Persist an audit log entry using an independent session so that a failure
-    here never contaminates the caller's request session.
+    """Persist an audit log entry using an independent session.
+
+    Use this for read-only endpoints where atomicity with the caller's session is not needed.
     """
     from app.core.db import SessionLocal  # local import avoids circular dep
 

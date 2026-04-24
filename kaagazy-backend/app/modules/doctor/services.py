@@ -23,6 +23,7 @@ class DoctorService:
         clinic_id: UUID,
         created_by: UUID,
         user_id: Optional[UUID] = None,
+        commit: bool = True,
     ) -> Doctor:
         return doctor_repo.create(
             db=db,
@@ -30,6 +31,7 @@ class DoctorService:
             clinic_id=clinic_id,
             created_by=created_by,
             user_id=user_id,
+            commit=commit,
         )
 
     def list_doctors(
@@ -55,11 +57,11 @@ class DoctorService:
     def get_doctor(self, db: Session, doctor_id: UUID) -> Optional[Doctor]:
         return doctor_repo.get_by_id(db=db, doctor_id=doctor_id)
 
-    def update_doctor(self, db: Session, doctor_id: UUID, data: DoctorUpdate) -> Optional[Doctor]:
-        return doctor_repo.update(db=db, doctor_id=doctor_id, data=data)
+    def update_doctor(self, db: Session, doctor_id: UUID, data: DoctorUpdate, commit: bool = True) -> Optional[Doctor]:
+        return doctor_repo.update(db=db, doctor_id=doctor_id, data=data, commit=commit)
 
-    def delete_doctor(self, db: Session, doctor_id: UUID) -> None:
-        doctor_repo.delete(db=db, doctor_id=doctor_id)
+    def delete_doctor(self, db: Session, doctor_id: UUID, deleted_by=None, commit: bool = True) -> None:
+        doctor_repo.delete(db=db, doctor_id=doctor_id, deleted_by=deleted_by, commit=commit)
 
     def get_departments(self, db: Session, clinic_id: UUID) -> List[str]:
         return doctor_repo.get_departments(db=db, clinic_id=clinic_id)

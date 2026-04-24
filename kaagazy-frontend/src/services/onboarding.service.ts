@@ -1,74 +1,9 @@
-import { fetchAuthSession } from "aws-amplify/auth";
+import { ROUTES } from "../constants";
+import { apiRequest } from "./api.client";
 
-const API_BASE_URL =
-  process.env.REACT_APP_API_BASE_URL || "http://localhost:8000/api/v1";
+export { ApiError as OnboardingApiError } from "./api.errors";
 
-export class OnboardingApiError extends Error {
-  public statusCode: number;
-
-  constructor(message: string, statusCode: number) {
-    super(message);
-    this.name = "OnboardingApiError";
-    this.statusCode = statusCode;
-  }
-}
-
-/** Makes an authenticated API request to the specified endpoint and returns the parsed response data of type T. */
-async function apiRequest<T>(
-  endpoint: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const url = `${API_BASE_URL}${endpoint}`;
-
-  const headers: Record<string, string> = {};
-
-  if (!(options.body instanceof FormData)) {
-    headers["Content-Type"] = "application/json";
-  }
-
-  try {
-    const session = await fetchAuthSession({ forceRefresh: false });
-    const token = session.tokens?.idToken?.toString();
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-  } catch {
-    // not authenticated — request proceeds without a token
-  }
-
-  const config: RequestInit = {
-    ...options,
-    headers: {
-      ...headers,
-      ...(options.headers as Record<string, string>),
-    },
-  };
-
-  const response = await fetch(url, config);
-
-  if (!response.ok) {
-    let errorMessage: string;
-    try {
-      const errorData = await response.json();
-      errorMessage =
-        errorData.error?.message ||
-        errorData.message ||
-        errorData.detail ||
-        `HTTP ${response.status}`;
-    } catch {
-      errorMessage = response.statusText;
-    }
-    throw new OnboardingApiError(errorMessage, response.status);
-  }
-
-  if (response.status === 204) return null as T;
-
-  const data = await response.json();
-  if (data && typeof data === "object" && "success" in data && "data" in data) {
-    return data.data as T;
-  }
-  return data as T;
-}
+// ── Types ──────────────────────────────────────────────────────────────────────
 
 export interface OnboardingStatusData {
   onboarding_status: string;
@@ -99,7 +34,7 @@ export interface DocumentUrlsData {
 }
 
 export interface PresignedUrlEntry {
-  upload_url: string | null;
+  upload_url: string | null;  // null in dev mode — skip actual S3 upload
   s3_key: string;
 }
 
@@ -111,84 +46,62 @@ export interface DocumentPresignedUrlSet {
   s3_enabled: boolean;
 }
 
+// ── API ────────────────────────────────────────────────────────────────────────
+
 export const OnboardingAPI = {
   setRole(role: string): Promise<{ message: string }> {
-    return apiRequest<{ message: string }>("/auth/role", {
+    return apiRequest<{ message: string }>(ROUTES.AUTH_ROLE, {
       method: "POST",
       body: JSON.stringify({ role }),
     });
   },
 
   getMe(): Promise<{ role: string }> {
-    return apiRequest<{ role: string }>("/auth/me");
+    return apiRequest<{ role: string }>(ROUTES.AUTH_ME);
   },
 
   getStatus(): Promise<OnboardingStatusData> {
-    return apiRequest<OnboardingStatusData>("/onboarding/status");
+    return apiRequest<OnboardingStatusData>(ROUTES.ONBOARDING_STATUS);
   },
 
   getClinic(): Promise<ClinicData> {
-    return apiRequest<ClinicData>("/onboarding/clinic");
+    return apiRequest<ClinicData>(ROUTES.ONBOARDING_CLINIC);
   },
 
-  saveClinic(data: {
-    name: string;
-    location: string;
-    company_size?: string;
-    website?: string;
-  }): Promise<ClinicData> {
-    return apiRequest<ClinicData>("/onboarding/clinic", {
+  saveClinic(data: { name: string; location: string; company_size?: string; website?: string }): Promise<ClinicData> {
+    return apiRequest<ClinicData>(ROUTES.ONBOARDING_CLINIC, {
       method: "POST",
       body: JSON.stringify(data),
     });
   },
 
-  updateClinic(data: {
-    name: string;
-    location: string;
-    company_size?: string;
-    website?: string;
-  }): Promise<ClinicData> {
-    return apiRequest<ClinicData>("/onboarding/clinic", {
+  updateClinic(data: { name: string; location: string; company_size?: string; website?: string }): Promise<ClinicData> {
+    return apiRequest<ClinicData>(ROUTES.ONBOARDING_CLINIC, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
   },
 
   getPresignedUrls(): Promise<DocumentPresignedUrlSet> {
-    return apiRequest<DocumentPresignedUrlSet>("/onboarding/documents/presigned-urls");
+    return apiRequest<DocumentPresignedUrlSet>(ROUTES.ONBOARDING_DOCS_PRESIGNED);
   },
 
   submitDocuments(uploadedKeys: Record<string, string> = {}): Promise<{ message: string }> {
-    return apiRequest<{ message: string }>("/onboarding/documents", {
+    return apiRequest<{ message: string }>(ROUTES.ONBOARDING_DOCS, {
       method: "POST",
       body: JSON.stringify({ uploaded_keys: uploadedKeys }),
     });
   },
 
   verifyEmail(): Promise<OnboardingStatusData> {
-    return apiRequest<OnboardingStatusData>("/onboarding/verify-email", {
+    return apiRequest<OnboardingStatusData>(ROUTES.ONBOARDING_VERIFY_EMAIL, {
       method: "POST",
       body: JSON.stringify({}),
     });
   },
 
-  uploadDocument(
-    documentType: string,
-    file: File
-  ): Promise<DocumentData> {
-    const formData = new FormData();
-    formData.append("document_type", documentType);
-    formData.append("file", file);
-
-    return apiRequest<DocumentData>("/onboarding/documents", {
-      method: "POST",
-      body: formData,
-    });
-  },
-
   listDocuments(): Promise<DocumentUrlsData> {
-    return apiRequest<DocumentUrlsData>("/onboarding/documents");
+    return apiRequest<DocumentUrlsData>(ROUTES.ONBOARDING_DOCS);
   },
 
   getDocumentViewUrl(docField: string): Promise<{ view_url: string }> {
