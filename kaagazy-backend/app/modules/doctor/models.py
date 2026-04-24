@@ -39,6 +39,8 @@ class Doctor(Base):
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    deleted_by = Column(PG_UUID(as_uuid=True), nullable=True)
 
     availability_schedules = relationship(
         "DoctorAvailabilitySchedule", back_populates="doctor", cascade="all, delete-orphan"

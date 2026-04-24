@@ -60,8 +60,8 @@ class DoctorService:
     def update_doctor(self, db: Session, doctor_id: UUID, data: DoctorUpdate, commit: bool = True) -> Optional[Doctor]:
         return doctor_repo.update(db=db, doctor_id=doctor_id, data=data, commit=commit)
 
-    def delete_doctor(self, db: Session, doctor_id: UUID, commit: bool = True) -> None:
-        doctor_repo.delete(db=db, doctor_id=doctor_id, commit=commit)
+    def delete_doctor(self, db: Session, doctor_id: UUID, deleted_by=None, commit: bool = True) -> None:
+        doctor_repo.delete(db=db, doctor_id=doctor_id, deleted_by=deleted_by, commit=commit)
 
     def get_departments(self, db: Session, clinic_id: UUID) -> List[str]:
         return doctor_repo.get_departments(db=db, clinic_id=clinic_id)

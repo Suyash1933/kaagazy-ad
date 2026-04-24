@@ -1,6 +1,7 @@
 """Doctor repository — all database access for Doctor models lives here."""
 
 import logging
+from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import UUID
 
@@ -53,7 +54,11 @@ class DoctorRepository:
     # ── Read ──────────────────────────────────────────────────────────────────
 
     def get_by_id(self, db: Session, doctor_id: UUID) -> Optional[Doctor]:
-        return db.query(Doctor).filter(Doctor.doctor_id == doctor_id).first()
+        return (
+            db.query(Doctor)
+            .filter(Doctor.doctor_id == doctor_id, Doctor.deleted_at.is_(None))
+            .first()
+        )
 
     def list(
         self,
@@ -65,14 +70,19 @@ class DoctorRepository:
         skip: int = 0,
         limit: int = 100,
     ) -> List[Doctor]:
-        q = db.query(Doctor).filter(Doctor.clinic_id == clinic_id)
+        q = db.query(Doctor).filter(
+            Doctor.clinic_id == clinic_id,
+            Doctor.deleted_at.is_(None),
+        )
         if search:
-            p = f"%{search}%"
+            # Escape LIKE wildcards so user-supplied % and _ are treated as literals.
+            safe = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            p = f"%{safe}%"
             q = q.filter(
                 or_(
-                    func.lower(Doctor.name).like(func.lower(p)),
-                    func.lower(Doctor.specialization).like(func.lower(p)),
-                    func.lower(Doctor.department).like(func.lower(p)),
+                    func.lower(Doctor.name).like(func.lower(p), escape="\\"),
+                    func.lower(Doctor.specialization).like(func.lower(p), escape="\\"),
+                    func.lower(Doctor.department).like(func.lower(p), escape="\\"),
                 )
             )
         if department:
@@ -84,7 +94,11 @@ class DoctorRepository:
     def get_departments(self, db: Session, clinic_id: UUID) -> List[str]:
         rows = (
             db.query(Doctor.department)
-            .filter(Doctor.clinic_id == clinic_id, Doctor.is_active == True)
+            .filter(
+                Doctor.clinic_id == clinic_id,
+                Doctor.is_active == True,
+                Doctor.deleted_at.is_(None),
+            )
             .distinct()
             .order_by(Doctor.department)
             .all()
@@ -118,11 +132,12 @@ class DoctorRepository:
 
     # ── Delete ────────────────────────────────────────────────────────────────
 
-    def delete(self, db: Session, doctor_id: UUID, commit: bool = True) -> None:
+    def delete(self, db: Session, doctor_id: UUID, deleted_by: Optional[UUID] = None, commit: bool = True) -> None:
         doctor = self.get_by_id(db, doctor_id)
         if not doctor:
             return
-        doctor.is_active = False
+        doctor.deleted_at = datetime.now(timezone.utc)
+        doctor.deleted_by = deleted_by
         if commit:
             db.commit()
         else:

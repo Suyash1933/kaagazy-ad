@@ -218,6 +218,8 @@ def update_doctor(
         raise HTTPException(status_code=404, detail="Doctor not found")
     _require_same_clinic(existing, current_user.clinic_id)
     doctor = doctor_service.update_doctor(db=db, doctor_id=doctor_id, data=doctor_in, commit=False)
+    if not doctor:
+        raise HTTPException(status_code=404, detail="Doctor not found")
     write_audit_log_inline(
         db=db,
         user_id=current_user.user_id,
@@ -261,6 +263,8 @@ def update_doctor_status(
         data=DoctorUpdate(status=status_in.status),
         commit=False,
     )
+    if not doctor:
+        raise HTTPException(status_code=404, detail="Doctor not found")
     write_audit_log_inline(
         db=db,
         user_id=current_user.user_id,
@@ -292,7 +296,7 @@ def delete_doctor(
     if not existing:
         raise HTTPException(status_code=404, detail="Doctor not found")
     _require_same_clinic(existing, current_user.clinic_id)
-    doctor_service.delete_doctor(db=db, doctor_id=doctor_id, commit=False)
+    doctor_service.delete_doctor(db=db, doctor_id=doctor_id, deleted_by=current_user.user_id, commit=False)
     write_audit_log_inline(
         db=db,
         user_id=current_user.user_id,
