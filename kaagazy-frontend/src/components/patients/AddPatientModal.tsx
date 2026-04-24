@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { toast } from "react-toastify";
+import { logger } from "../../utils/logger";
 import { validatePatientCreate, getFirstValidationError, type PatientCreateFormInput } from "../../schemas/patient.schema";
 import { PatientAPI, PatientApiError } from "../../services/patient.service";
 import { INDIAN_STATES } from "../../constants/indianStates";
@@ -76,7 +77,7 @@ const initialFormData: PatientCreateFormInput = {
   first_name: "",
   last_name: "",
   date_of_birth: "",
-  gender: "Male",
+  gender: "",
   contact_number: "",
   email: "",
   address: "",
@@ -188,9 +189,7 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
         },
       };
 
-      console.log("Sending create patient payload:", JSON.stringify(payload, null, 2));
       const createdPatient = await PatientAPI.create(payload as any);
-      console.log("Created patient response:", createdPatient);
       
       const firstName = createdPatient?.first_name || validationResult.data.first_name;
       const lastName = createdPatient?.last_name || validationResult.data.last_name;
@@ -204,7 +203,7 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
         onSuccess();
       }
     } catch (error) {
-      console.error("Error creating patient:", error);
+      logger.error("Error creating patient", error instanceof Error ? error.message : String(error));
       if (error instanceof PatientApiError) {
         toast.error(error.message);
       } else if (error instanceof Error) {
@@ -327,6 +326,7 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({
                     required
                     className="w-full h-11 px-4 pr-10 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-colors appearance-none"
                   >
+                    <option value="" disabled>Select gender</option>
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
                     <option value="Other">Other</option>
