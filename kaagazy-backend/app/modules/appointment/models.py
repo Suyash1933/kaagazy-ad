@@ -10,7 +10,6 @@ from sqlalchemy import (
     Enum as SAEnum,
     ForeignKey,
     Integer,
-    String,
     Text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -94,7 +93,10 @@ class Appointment(Base):
     )
 
     status = Column(
-        String(20),
+        SAEnum(
+            "scheduled", "confirmed", "in_progress", "completed", "cancelled", "no_show",
+            name="appt_status", create_constraint=True, native_enum=False,
+        ),
         nullable=False,
         default="scheduled",
         index=True,

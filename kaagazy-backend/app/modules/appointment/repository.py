@@ -1,0 +1,211 @@
+"""Appointment repository — all database access for Appointment, Slot, and Waitlist models."""
+
+from datetime import datetime
+from typing import List, Optional
+from uuid import UUID
+
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.modules.appointment.models import Appointment, AppointmentSlot, WaitlistEntry
+from app.modules.appointment.schemas import SlotCreate
+from app.modules.doctor.models import Doctor
+
+
+class AppointmentRepository:
+
+    # ── Slots ──────────────────────────────────────────────────────────────────
+
+    def create_slot(
+        self,
+        db: Session,
+        data: SlotCreate,
+        clinic_id: UUID,
+        commit: bool = True,
+    ) -> AppointmentSlot:
+        slot = AppointmentSlot(
+            doctor_id=data.doctor_id,
+            clinic_id=clinic_id,
+            start_time=data.start_time,
+            end_time=data.end_time,
+            capacity=data.capacity,
+        )
+        db.add(slot)
+        if commit:
+            db.commit()
+            db.refresh(slot)
+        else:
+            db.flush()
+        return slot
+
+    def get_slot_by_id(
+        self,
+        db: Session,
+        slot_id: UUID,
+        for_update: bool = False,
+    ) -> Optional[AppointmentSlot]:
+        q = db.query(AppointmentSlot).filter(AppointmentSlot.slot_id == slot_id)
+        if for_update:
+            q = q.with_for_update()
+        return q.first()
+
+    def list_slots(
+        self,
+        db: Session,
+        clinic_id: UUID,
+        doctor_id: Optional[UUID] = None,
+        date: Optional[datetime] = None,
+        available_only: bool = False,
+    ) -> List[AppointmentSlot]:
+        q = db.query(AppointmentSlot).filter(AppointmentSlot.clinic_id == clinic_id)
+        if doctor_id:
+            q = q.filter(AppointmentSlot.doctor_id == doctor_id)
+        if date:
+            q = q.filter(func.date(AppointmentSlot.start_time) == date.date())
+        if available_only:
+            q = q.filter(
+                AppointmentSlot.is_blocked == False,
+                AppointmentSlot.booked_count < AppointmentSlot.capacity,
+            )
+        return q.order_by(AppointmentSlot.start_time).all()
+
+    # ── Appointments ──────────────────────────────────────────────────────────
+
+    def create_appointment(
+        self,
+        db: Session,
+        *,
+        clinic_id: UUID,
+        patient_id: UUID,
+        doctor_id: UUID,
+        slot_id: UUID,
+        notes: Optional[str],
+        status: str,
+        booked_by: UUID,
+        commit: bool = True,
+    ) -> Appointment:
+        appt = Appointment(
+            clinic_id=clinic_id,
+            patient_id=patient_id,
+            doctor_id=doctor_id,
+            slot_id=slot_id,
+            notes=notes,
+            status=status,
+            booked_by=booked_by,
+        )
+        db.add(appt)
+        if commit:
+            db.commit()
+            db.refresh(appt)
+        else:
+            db.flush()
+        return appt
+
+    def get_appointment_by_id(self, db: Session, appointment_id: UUID) -> Optional[Appointment]:
+        return db.query(Appointment).filter(Appointment.appointment_id == appointment_id).first()
+
+    def list_appointments(
+        self,
+        db: Session,
+        clinic_id: UUID,
+        doctor_id: Optional[UUID] = None,
+        date: Optional[datetime] = None,
+        patient_id: Optional[UUID] = None,
+        statuses: Optional[List[str]] = None,
+    ) -> List[Appointment]:
+        q = (
+            db.query(Appointment)
+            .filter(Appointment.clinic_id == clinic_id)
+            .join(AppointmentSlot, Appointment.slot_id == AppointmentSlot.slot_id)
+        )
+        if doctor_id:
+            q = q.filter(Appointment.doctor_id == doctor_id)
+        if patient_id:
+            q = q.filter(Appointment.patient_id == patient_id)
+        if date:
+            q = q.filter(func.date(AppointmentSlot.start_time) == date.date())
+        if statuses:
+            q = q.filter(Appointment.status.in_(statuses))
+        return q.order_by(AppointmentSlot.start_time).all()
+
+    # ── Waitlist ──────────────────────────────────────────────────────────────
+
+    def get_active_waitlist_entry(
+        self, db: Session, slot_id: UUID, patient_id: UUID
+    ) -> Optional[WaitlistEntry]:
+        return (
+            db.query(WaitlistEntry)
+            .filter(
+                WaitlistEntry.slot_id == slot_id,
+                WaitlistEntry.patient_id == patient_id,
+                WaitlistEntry.is_active == True,
+            )
+            .first()
+        )
+
+    def get_max_waitlist_position(self, db: Session, slot_id: UUID) -> int:
+        return (
+            db.query(func.max(WaitlistEntry.position))
+            .filter(WaitlistEntry.slot_id == slot_id, WaitlistEntry.is_active == True)
+            .scalar()
+        ) or 0
+
+    def create_waitlist_entry(
+        self,
+        db: Session,
+        *,
+        clinic_id: UUID,
+        slot_id: UUID,
+        patient_id: UUID,
+        doctor_id: UUID,
+        position: int,
+        notes: Optional[str],
+        added_by: UUID,
+        commit: bool = True,
+    ) -> WaitlistEntry:
+        entry = WaitlistEntry(
+            clinic_id=clinic_id,
+            slot_id=slot_id,
+            patient_id=patient_id,
+            doctor_id=doctor_id,
+            position=position,
+            notes=notes,
+            added_by=added_by,
+        )
+        db.add(entry)
+        if commit:
+            db.commit()
+            db.refresh(entry)
+        else:
+            db.flush()
+        return entry
+
+    def get_next_waitlist_entry(self, db: Session, slot_id: UUID) -> Optional[WaitlistEntry]:
+        return (
+            db.query(WaitlistEntry)
+            .filter(WaitlistEntry.slot_id == slot_id, WaitlistEntry.is_active == True)
+            .order_by(WaitlistEntry.position)
+            .first()
+        )
+
+    def list_waitlist(
+        self,
+        db: Session,
+        clinic_id: UUID,
+        slot_id: Optional[UUID] = None,
+    ) -> List[WaitlistEntry]:
+        q = db.query(WaitlistEntry).filter(
+            WaitlistEntry.clinic_id == clinic_id,
+            WaitlistEntry.is_active == True,
+        )
+        if slot_id:
+            q = q.filter(WaitlistEntry.slot_id == slot_id)
+        return q.order_by(WaitlistEntry.slot_id, WaitlistEntry.position).all()
+
+    # ── Doctor ────────────────────────────────────────────────────────────────
+
+    def get_doctor_by_id(self, db: Session, doctor_id: UUID) -> Optional[Doctor]:
+        return db.query(Doctor).filter(Doctor.doctor_id == doctor_id).first()
+
+
+appointment_repo = AppointmentRepository()

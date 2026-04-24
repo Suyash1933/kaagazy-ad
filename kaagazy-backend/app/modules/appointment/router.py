@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import CurrentUser, get_current_user
-from app.core.constants import ROLE_ADMIN, ROLE_DOCTOR, ROLE_RECEPTIONIST
+from app.core.audit import write_audit_log, write_audit_log_inline
+from app.core.constants import ACCESS_DENIED_DETAIL, ROLE_ADMIN, ROLE_DOCTOR, ROLE_RECEPTIONIST
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
 from app.core.utils import utcnow
@@ -22,6 +23,7 @@ from app.modules.appointment.schemas import (
     AppointmentResponse,
     SlotCreate,
     SlotResponse,
+    VALID_STATUSES,
     WaitlistEntryResponse,
 )
 from app.modules.appointment.services import appointment_service
@@ -40,13 +42,17 @@ def _require_roles(current_user: CurrentUser, *roles: str) -> None:
 
 
 def _require_clinic_appointment(appointment: Appointment, clinic_id: Optional[UUID]) -> None:
-    if clinic_id and appointment.clinic_id != clinic_id:
-        raise HTTPException(status_code=403, detail="Access denied")
+    if clinic_id is None:
+        raise HTTPException(status_code=403, detail=ACCESS_DENIED_DETAIL)
+    if appointment.clinic_id != clinic_id:
+        raise HTTPException(status_code=403, detail=ACCESS_DENIED_DETAIL)
 
 
 def _require_clinic_slot(slot: AppointmentSlot, clinic_id: Optional[UUID]) -> None:
-    if clinic_id and slot.clinic_id != clinic_id:
-        raise HTTPException(status_code=403, detail="Access denied")
+    if clinic_id is None:
+        raise HTTPException(status_code=403, detail=ACCESS_DENIED_DETAIL)
+    if slot.clinic_id != clinic_id:
+        raise HTTPException(status_code=403, detail=ACCESS_DENIED_DETAIL)
 
 
 # ─── Slot endpoints ────────────────────────────────────────────────────────────
@@ -63,7 +69,17 @@ def create_slot(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_ADMIN, ROLE_RECEPTIONIST)
-    slot = appointment_service.create_slot(db=db, data=data, clinic_id=current_user.clinic_id)
+    slot = appointment_service.create_slot(db=db, data=data, clinic_id=current_user.clinic_id, commit=False)
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="CREATE_SLOT",
+        resource_type="appointment_slot",
+        resource_id=str(slot.slot_id),
+        detail=f"clinic_id={current_user.clinic_id} doctor_id={data.doctor_id}",
+    )
+    db.commit()
+    db.refresh(slot)
     return BaseAPIResponse(success=True, data=SlotResponse.model_validate(slot), timestamp=utcnow())
 
 
@@ -86,6 +102,13 @@ def list_slots(
         date=date,
         available_only=available_only,
     )
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="LIST_SLOTS",
+        resource_type="appointment_slot",
+        detail=f"clinic_id={current_user.clinic_id} results={len(slots)}",
+    )
     return BaseAPIResponse(
         success=True,
         data=[SlotResponse.model_validate(s) for s in slots],
@@ -93,7 +116,6 @@ def list_slots(
     )
 
 
-# FIX: new — GET a single slot by ID
 @router.get(
     "/slots/{slot_id}",
     response_model=BaseAPIResponse[SlotResponse],
@@ -108,10 +130,17 @@ def get_slot(
     if not slot:
         raise HTTPException(status_code=404, detail="Slot not found")
     _require_clinic_slot(slot, current_user.clinic_id)
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="GET_SLOT",
+        resource_type="appointment_slot",
+        resource_id=str(slot_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
     return BaseAPIResponse(success=True, data=SlotResponse.model_validate(slot), timestamp=utcnow())
 
 
-# FIX: new — block/unblock a slot (Admin only)
 @router.put(
     "/slots/{slot_id}/block",
     response_model=BaseAPIResponse[SlotResponse],
@@ -123,7 +152,17 @@ def block_slot(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_ADMIN)
-    slot = appointment_service.block_slot(db, slot_id, current_user.clinic_id)
+    slot = appointment_service.block_slot(db, slot_id, current_user.clinic_id, commit=False)
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="BLOCK_SLOT",
+        resource_type="appointment_slot",
+        resource_id=str(slot_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
+    db.commit()
+    db.refresh(slot)
     return BaseAPIResponse(success=True, data=SlotResponse.model_validate(slot), timestamp=utcnow())
 
 
@@ -138,11 +177,20 @@ def unblock_slot(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_ADMIN)
-    slot = appointment_service.unblock_slot(db, slot_id, current_user.clinic_id)
+    slot = appointment_service.unblock_slot(db, slot_id, current_user.clinic_id, commit=False)
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="UNBLOCK_SLOT",
+        resource_type="appointment_slot",
+        resource_id=str(slot_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
+    db.commit()
+    db.refresh(slot)
     return BaseAPIResponse(success=True, data=SlotResponse.model_validate(slot), timestamp=utcnow())
 
 
-# FIX: new — GET waitlist for a slot
 @router.get(
     "/slots/{slot_id}/waitlist",
     response_model=BaseAPIResponse[List[WaitlistEntryResponse]],
@@ -159,6 +207,14 @@ def get_slot_waitlist(
         raise HTTPException(status_code=404, detail="Slot not found")
     _require_clinic_slot(slot, current_user.clinic_id)
     entries = appointment_service.list_waitlist(db, current_user.clinic_id, slot_id)
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="LIST_WAITLIST",
+        resource_type="appointment_slot",
+        resource_id=str(slot_id),
+        detail=f"clinic_id={current_user.clinic_id} results={len(entries)}",
+    )
     return BaseAPIResponse(
         success=True,
         data=[WaitlistEntryResponse.model_validate(e) for e in entries],
@@ -185,13 +241,34 @@ def book_appointment(
         data=data,
         clinic_id=current_user.clinic_id,
         booked_by=current_user.user_id,
+        commit=False,
     )
     if isinstance(result, WaitlistEntry):
+        write_audit_log_inline(
+            db=db,
+            user_id=current_user.user_id,
+            action="BOOK_APPOINTMENT_WAITLIST",
+            resource_type="waitlist_entry",
+            resource_id=str(result.waitlist_id),
+            detail=f"clinic_id={current_user.clinic_id} slot_id={data.slot_id} position={result.position}",
+        )
+        db.commit()
+        db.refresh(result)
         return BaseAPIResponse(
             success=True,
             data=WaitlistEntryResponse.model_validate(result),
             timestamp=utcnow(),
         )
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="BOOK_APPOINTMENT",
+        resource_type="appointment",
+        resource_id=str(result.appointment_id),
+        detail=f"clinic_id={current_user.clinic_id} slot_id={data.slot_id}",
+    )
+    db.commit()
+    db.refresh(result)
     return BaseAPIResponse(
         success=True,
         data=AppointmentResponse.model_validate(result),
@@ -208,7 +285,6 @@ def list_appointments(
     doctor_id: Optional[UUID] = Query(None),
     patient_id: Optional[UUID] = Query(None),
     date: Optional[datetime] = Query(None),
-    # FIX: new — optional comma-separated status filter, e.g. "scheduled,confirmed"
     statuses: Optional[str] = Query(
         None,
         description="Comma-separated statuses to include, e.g. 'scheduled,confirmed,in_progress'",
@@ -219,6 +295,12 @@ def list_appointments(
     status_list: Optional[List[str]] = None
     if statuses:
         status_list = [s.strip() for s in statuses.split(",") if s.strip()]
+        invalid = [s for s in status_list if s not in VALID_STATUSES]
+        if invalid:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid status value(s): {invalid}. Allowed: {sorted(VALID_STATUSES)}",
+            )
 
     appointments = appointment_service.list_appointments(
         db=db,
@@ -227,6 +309,13 @@ def list_appointments(
         date=date,
         patient_id=patient_id,
         statuses=status_list,
+    )
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="LIST_APPOINTMENTS",
+        resource_type="appointment",
+        detail=f"clinic_id={current_user.clinic_id} results={len(appointments)}",
     )
     return BaseAPIResponse(
         success=True,
@@ -249,6 +338,14 @@ def get_appointment(
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
+    write_audit_log(
+        db=db,
+        user_id=current_user.user_id,
+        action="GET_APPOINTMENT",
+        resource_type="appointment",
+        resource_id=str(appointment_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
     return BaseAPIResponse(
         success=True,
         data=AppointmentResponse.model_validate(appt),
@@ -273,7 +370,17 @@ def confirm_appointment(
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
-    appt = appointment_service.confirm_appointment(db, appt)
+    appt = appointment_service.confirm_appointment(db, appt, commit=False)
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="CONFIRM_APPOINTMENT",
+        resource_type="appointment",
+        resource_id=str(appointment_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
+    db.commit()
+    db.refresh(appt)
     return BaseAPIResponse(success=True, data=AppointmentResponse.model_validate(appt), timestamp=utcnow())
 
 
@@ -288,33 +395,41 @@ def cancel_appointment(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    # FIX: Doctor can also cancel their own appointments (e.g. emergency leave)
     _require_roles(current_user, ROLE_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR)
     appt = appointment_service.get_appointment(db, appointment_id)
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
-    
+
     if current_user.role == ROLE_DOCTOR:
-        from app.modules.doctor.models import Doctor  # ← add this
+        from app.modules.doctor.models import Doctor
         from sqlalchemy import or_
         doctor = db.query(Doctor).filter(
-            or_(
-                Doctor.user_id == current_user.user_id,
-                Doctor.doctor_id == current_user.user_id,
-            )
+            or_(Doctor.user_id == current_user.user_id, Doctor.doctor_id == current_user.user_id)
         ).first()
         if not doctor or doctor.doctor_id != appt.doctor_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Doctors can only cancel their own appointments",
             )
+
     appt = appointment_service.cancel_appointment(
         db=db,
         appointment=appt,
         cancellation_reason=body.cancellation_reason,
         cancelled_by=current_user.user_id,
+        commit=False,
     )
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="CANCEL_APPOINTMENT",
+        resource_type="appointment",
+        resource_id=str(appointment_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
+    db.commit()
+    db.refresh(appt)
     return BaseAPIResponse(success=True, data=AppointmentResponse.model_validate(appt), timestamp=utcnow())
 
 
@@ -340,7 +455,18 @@ def reschedule_appointment(
         data=body,
         clinic_id=current_user.clinic_id,
         booked_by=current_user.user_id,
+        commit=False,
     )
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="RESCHEDULE_APPOINTMENT",
+        resource_type="appointment",
+        resource_id=str(appointment_id),
+        detail=f"clinic_id={current_user.clinic_id} new_slot_id={body.new_slot_id}",
+    )
+    db.commit()
+    db.refresh(new_appt)
     return BaseAPIResponse(success=True, data=AppointmentResponse.model_validate(new_appt), timestamp=utcnow())
 
 
@@ -359,7 +485,17 @@ def checkin_appointment(
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
-    appt = appointment_service.checkin_appointment(db, appt)
+    appt = appointment_service.checkin_appointment(db, appt, commit=False)
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="CHECKIN_APPOINTMENT",
+        resource_type="appointment",
+        resource_id=str(appointment_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
+    db.commit()
+    db.refresh(appt)
     return BaseAPIResponse(
         success=True,
         data=AppointmentCheckinResponse.model_validate(appt),
@@ -383,25 +519,29 @@ def complete_appointment(
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
 
-    # Doctor can only complete their own appointments
     if current_user.role == ROLE_DOCTOR:
         from app.modules.doctor.models import Doctor
         from sqlalchemy import or_
         doctor = db.query(Doctor).filter(
-            or_(
-                Doctor.user_id == current_user.user_id,
-                Doctor.doctor_id == current_user.user_id,
-            )
+            or_(Doctor.user_id == current_user.user_id, Doctor.doctor_id == current_user.user_id)
         ).first()
-        
-        
         if not doctor or doctor.doctor_id != appt.doctor_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Doctors can only complete their own appointments",
             )
 
-    appt = appointment_service.complete_appointment(db, appt, current_user.role)
+    appt = appointment_service.complete_appointment(db, appt, current_user.role, commit=False)
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="COMPLETE_APPOINTMENT",
+        resource_type="appointment",
+        resource_id=str(appointment_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
+    db.commit()
+    db.refresh(appt)
     return BaseAPIResponse(success=True, data=AppointmentResponse.model_validate(appt), timestamp=utcnow())
 
 
@@ -420,5 +560,15 @@ def mark_no_show(
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     _require_clinic_appointment(appt, current_user.clinic_id)
-    appt = appointment_service.mark_no_show(db, appt)
+    appt = appointment_service.mark_no_show(db, appt, commit=False)
+    write_audit_log_inline(
+        db=db,
+        user_id=current_user.user_id,
+        action="NO_SHOW_APPOINTMENT",
+        resource_type="appointment",
+        resource_id=str(appointment_id),
+        detail=f"clinic_id={current_user.clinic_id}",
+    )
+    db.commit()
+    db.refresh(appt)
     return BaseAPIResponse(success=True, data=AppointmentResponse.model_validate(appt), timestamp=utcnow())

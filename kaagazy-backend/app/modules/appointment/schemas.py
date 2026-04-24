@@ -13,6 +13,8 @@ AppointmentStatus = Literal[
     "scheduled", "confirmed", "in_progress", "completed", "cancelled", "no_show"
 ]
 
+VALID_STATUSES: frozenset[str] = frozenset(AppointmentStatus.__args__)  # type: ignore[attr-defined]
+
 # Valid forward transitions
 STATUS_TRANSITIONS: dict[str, list[str]] = {
     "scheduled":  ["confirmed", "cancelled"],
@@ -93,8 +95,7 @@ class AppointmentListItem(BaseModel):
     doctor_id: UUID
     slot_id: UUID
     status: str
-    notes: Optional[str]
-    cancellation_reason: Optional[str]    # FIX: useful for queue UI
+    cancellation_reason: Optional[str]
     arrived_at: Optional[datetime]
     visit_id: Optional[UUID]
     booked_by: Optional[UUID]
