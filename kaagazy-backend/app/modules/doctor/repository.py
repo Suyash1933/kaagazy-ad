@@ -24,6 +24,7 @@ class DoctorRepository:
         clinic_id: UUID,
         created_by: UUID,
         user_id: Optional[UUID] = None,
+        commit: bool = True,
     ) -> Doctor:
         doctor = Doctor(
             clinic_id=clinic_id,
@@ -44,8 +45,9 @@ class DoctorRepository:
         db.add(doctor)
         db.flush()  # get doctor_id before inserting schedules
         self._replace_schedules(db, doctor.doctor_id, data.availability_schedules or [])
-        db.commit()
-        db.refresh(doctor)
+        if commit:
+            db.commit()
+            db.refresh(doctor)
         return doctor
 
     # ── Read ──────────────────────────────────────────────────────────────────
@@ -91,7 +93,7 @@ class DoctorRepository:
 
     # ── Update ────────────────────────────────────────────────────────────────
 
-    def update(self, db: Session, doctor_id: UUID, data: DoctorUpdate) -> Optional[Doctor]:
+    def update(self, db: Session, doctor_id: UUID, data: DoctorUpdate, commit: bool = True) -> Optional[Doctor]:
         doctor = self.get_by_id(db, doctor_id)
         if not doctor:
             return None
@@ -107,16 +109,24 @@ class DoctorRepository:
             # through the window between the DELETE and the new INSERTs.
             self._replace_schedules(db, doctor_id, data.availability_schedules)
 
-        db.commit()
-        db.refresh(doctor)
+        if commit:
+            db.commit()
+            db.refresh(doctor)
+        else:
+            db.flush()
         return doctor
 
     # ── Delete ────────────────────────────────────────────────────────────────
 
-    def delete(self, db: Session, doctor_id: UUID) -> None:
-        # Schedules are deleted automatically via CASCADE on the FK
-        db.query(Doctor).filter(Doctor.doctor_id == doctor_id).delete()
-        db.commit()
+    def delete(self, db: Session, doctor_id: UUID, commit: bool = True) -> None:
+        doctor = self.get_by_id(db, doctor_id)
+        if not doctor:
+            return
+        doctor.is_active = False
+        if commit:
+            db.commit()
+        else:
+            db.flush()
 
     # ── Internal helpers ──────────────────────────────────────────────────────
 
