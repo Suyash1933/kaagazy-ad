@@ -1,4 +1,12 @@
-"""Appointment repository — all database access for Appointment, Slot, and Waitlist models."""
+"""Appointment repository — all database access for Appointment, Slot, and Waitlist models.
+
+Audit logging is NOT performed here.  Every caller that mutates data must:
+  1. Call the service/repository with commit=False
+  2. Write an audit log entry via write_audit_log_inline(db, ...)
+  3. Call db.commit()
+
+This pattern guarantees that no write is ever committed without an audit record.
+"""
 
 from datetime import datetime
 from typing import List, Optional
@@ -41,9 +49,19 @@ class AppointmentRepository:
         self,
         db: Session,
         slot_id: UUID,
+        clinic_id: Optional[UUID] = None,
         for_update: bool = False,
     ) -> Optional[AppointmentSlot]:
+        """Fetch a slot by ID.
+
+        Always pass clinic_id for external/router-facing lookups to enforce
+        tenant isolation at the DB level.  Internal service calls that already
+        hold a validated clinic context (e.g. atomic slot-lock during booking)
+        may omit it — the service-layer clinic check upstream provides the guard.
+        """
         q = db.query(AppointmentSlot).filter(AppointmentSlot.slot_id == slot_id)
+        if clinic_id is not None:
+            q = q.filter(AppointmentSlot.clinic_id == clinic_id)
         if for_update:
             q = q.with_for_update()
         return q.first()
@@ -106,6 +124,13 @@ class AppointmentRepository:
         appointment_id: UUID,
         clinic_id: Optional[UUID] = None,
     ) -> Optional[Appointment]:
+        """Fetch an appointment by ID.
+
+        Always pass clinic_id for external/router-facing lookups to enforce
+        tenant isolation at the DB level.  Internal service calls that operate
+        within a trusted clinic context (e.g. link_visit, waitlist promotion)
+        may omit it.
+        """
         q = db.query(Appointment).filter(Appointment.appointment_id == appointment_id)
         if clinic_id is not None:
             q = q.filter(Appointment.clinic_id == clinic_id)

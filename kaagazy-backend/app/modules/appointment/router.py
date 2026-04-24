@@ -126,7 +126,7 @@ def get_slot(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    slot = appointment_service.get_slot(db, slot_id)
+    slot = appointment_service.get_slot(db, slot_id, clinic_id=current_user.clinic_id)
     if not slot:
         raise HTTPException(status_code=404, detail="Slot not found")
     _require_clinic_slot(slot, current_user.clinic_id)
@@ -202,7 +202,7 @@ def get_slot_waitlist(
     db: Session = Depends(get_db),
 ):
     _require_roles(current_user, ROLE_ADMIN, ROLE_RECEPTIONIST)
-    slot = appointment_service.get_slot(db, slot_id)
+    slot = appointment_service.get_slot(db, slot_id, clinic_id=current_user.clinic_id)
     if not slot:
         raise HTTPException(status_code=404, detail="Slot not found")
     _require_clinic_slot(slot, current_user.clinic_id)

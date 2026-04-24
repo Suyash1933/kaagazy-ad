@@ -36,8 +36,10 @@ class AppointmentService:
             )
         return appointment_repo.create_slot(db, data, clinic_id, commit=commit)
 
-    def get_slot(self, db: Session, slot_id: UUID) -> Optional[AppointmentSlot]:
-        return appointment_repo.get_slot_by_id(db, slot_id)
+    def get_slot(
+        self, db: Session, slot_id: UUID, clinic_id: Optional[UUID] = None
+    ) -> Optional[AppointmentSlot]:
+        return appointment_repo.get_slot_by_id(db, slot_id, clinic_id=clinic_id)
 
     def list_slots(
         self,
@@ -146,6 +148,8 @@ class AppointmentService:
                 commit=commit,
             )
 
+        # Safe: slot row is held with FOR UPDATE (get_slot_by_id for_update=True),
+        # so no other transaction can read or modify booked_count until we commit.
         slot.booked_count += 1
         return appointment_repo.create_appointment(
             db,
@@ -206,6 +210,7 @@ class AppointmentService:
             return None
 
         next_entry.is_active = False
+        # Same FOR UPDATE lock held by the outer cancel/no_show call — safe to increment.
         slot.booked_count += 1
 
         appt = appointment_repo.create_appointment(
