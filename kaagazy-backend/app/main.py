@@ -497,9 +497,27 @@ def _apply_concurrent_indexes() -> None:
     """Create performance indexes using AUTOCOMMIT (CONCURRENTLY cannot run in a transaction).
 
     All index names, table names, and column expressions in _INDEXES / _GIN_INDEXES are
-    hardcoded string literals defined in this function — not user-supplied.  Do not
-    make them dynamic without adding allowlist validation (same pattern as _apply_migrations).
+    hardcoded string literals defined in this function — not user-supplied. The runtime
+    regex checks below are a defense-in-depth guard so a future developer can't introduce
+    user-derived identifiers into these tuples without it failing loudly.
     """
+    # `^[a-z_][a-z0-9_]*$` — single SQL identifier (no quotes, no special chars).
+    _IDENT_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+    # Column expression: comma-separated identifiers, each optionally followed by ASC/DESC.
+    _COLS_RE  = re.compile(
+        r"^\s*[a-z_][a-z0-9_]*(?:\s+(?:ASC|DESC))?"
+        r"(?:\s*,\s*[a-z_][a-z0-9_]*(?:\s+(?:ASC|DESC))?)*\s*$",
+        re.IGNORECASE,
+    )
+
+    def _check(idx_name: str, table_name: str, columns: str) -> None:
+        if not _IDENT_RE.match(idx_name):
+            raise ValueError(f"Unsafe index name in DDL allowlist: {idx_name!r}")
+        if not _IDENT_RE.match(table_name):
+            raise ValueError(f"Unsafe table name in DDL allowlist: {table_name!r}")
+        if not _COLS_RE.match(columns):
+            raise ValueError(f"Unsafe column expression in DDL allowlist: {columns!r}")
+
     _INDEXES = [
         ("idx_patient_contact",     "patients",              "contact_number"),
         ("idx_patient_name",        "patients",              "last_name, first_name"),
@@ -517,6 +535,7 @@ def _apply_concurrent_indexes() -> None:
     ]
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         for idx_name, table_name, columns in _INDEXES:
+            _check(idx_name, table_name, columns)
             try:
                 conn.execute(
                     text(
@@ -533,6 +552,7 @@ def _apply_concurrent_indexes() -> None:
                     exc_info=True,
                 )
         for idx_name, table_name, column in _GIN_INDEXES:
+            _check(idx_name, table_name, column)
             try:
                 conn.execute(
                     text(
@@ -552,25 +572,39 @@ def _apply_concurrent_indexes() -> None:
 
 
 
+_SEED_LOCK_KEY = 41815  # Stable arbitrary integer for pg_advisory_lock.
+
+
 def _seed_reference_data() -> None:
     """Seed global reference data on first boot (or after a test DB wipe). Idempotent.
 
     Runs on every startup via the lifespan handler but skips immediately when
-    global drug rows already exist (single COUNT(*) query).  The actual seed
+    global drug rows already exist (single COUNT(*) query). The actual seed
     (~700 NLEM 2022 drugs) takes ~2 s on first run; repeat startups are negligible.
+
+    Multi-worker safety: wraps the check-and-seed in a session-level
+    pg_advisory_lock so concurrent cold-starts (Lambda / ECS / multiple
+    uvicorn workers) cannot all see count=0 and parallel-insert duplicates.
+    Subsequent workers block on the lock briefly, then re-check the count
+    inside the lock and skip the seed.
     """
     from app.modules.prescription.models import DrugMaster
     from app.core.db import SessionLocal
 
-    with SessionLocal() as db:
-        count = db.query(DrugMaster).filter(DrugMaster.clinic_id.is_(None)).count()
-        if count == 0:
-            logger.info("drug_master is empty — seeding NLEM 2022 reference data …")
-            from scripts.seed_drugs import run as _seed_drugs
-            _seed_drugs()
-            logger.info("NLEM 2022 drug seed complete")
-        else:
-            logger.debug("drug_master already has %d global entries — skipping seed", count)
+    with engine.connect() as lock_conn:
+        lock_conn.execute(text(f"SELECT pg_advisory_lock({_SEED_LOCK_KEY})"))
+        try:
+            with SessionLocal() as db:
+                count = db.query(DrugMaster).filter(DrugMaster.clinic_id.is_(None)).count()
+                if count == 0:
+                    logger.info("drug_master is empty — seeding NLEM 2022 reference data …")
+                    from scripts.seed_drugs import run as _seed_drugs
+                    _seed_drugs()
+                    logger.info("NLEM 2022 drug seed complete")
+                else:
+                    logger.debug("drug_master already has %d global entries — skipping seed", count)
+        finally:
+            lock_conn.execute(text(f"SELECT pg_advisory_unlock({_SEED_LOCK_KEY})"))
 
 
 @asynccontextmanager

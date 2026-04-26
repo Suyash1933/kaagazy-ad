@@ -26,7 +26,12 @@ def _now() -> datetime:
     summary="Fuzzy autocomplete search over drug_name and generic_name",
 )
 def search_drugs(
-    q: str = Query(default="", min_length=3, description="Search term — minimum 3 characters (brand or generic name)"),
+    q: str = Query(
+        default="",
+        min_length=3,
+        max_length=100,
+        description="Search term — 3–100 characters (brand or generic name)",
+    ),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[list[DrugSearchResult]]:
