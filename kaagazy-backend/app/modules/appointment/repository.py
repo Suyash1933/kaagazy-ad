@@ -28,7 +28,7 @@ class AppointmentRepository:
         db: Session,
         data: SlotCreate,
         clinic_id: UUID,
-        commit: bool = True,
+        commit: bool = False,
     ) -> AppointmentSlot:
         slot = AppointmentSlot(
             doctor_id=data.doctor_id,
@@ -45,23 +45,30 @@ class AppointmentRepository:
             db.flush()
         return slot
 
+    def _get_slot_by_id_unscoped(
+        self,
+        db: Session,
+        slot_id: UUID,
+        for_update: bool = False,
+    ) -> Optional[AppointmentSlot]:
+        """Internal use only — no clinic filter. Use only when clinic is already validated upstream."""
+        q = db.query(AppointmentSlot).filter(AppointmentSlot.slot_id == slot_id)
+        if for_update:
+            q = q.with_for_update()
+        return q.first()
+
     def get_slot_by_id(
         self,
         db: Session,
         slot_id: UUID,
-        clinic_id: Optional[UUID] = None,
+        clinic_id: UUID,
         for_update: bool = False,
     ) -> Optional[AppointmentSlot]:
-        """Fetch a slot by ID.
-
-        Always pass clinic_id for external/router-facing lookups to enforce
-        tenant isolation at the DB level.  Internal service calls that already
-        hold a validated clinic context (e.g. atomic slot-lock during booking)
-        may omit it — the service-layer clinic check upstream provides the guard.
-        """
-        q = db.query(AppointmentSlot).filter(AppointmentSlot.slot_id == slot_id)
-        if clinic_id is not None:
-            q = q.filter(AppointmentSlot.clinic_id == clinic_id)
+        """Fetch a slot by ID scoped to clinic. Always enforces tenant isolation."""
+        q = db.query(AppointmentSlot).filter(
+            AppointmentSlot.slot_id == slot_id,
+            AppointmentSlot.clinic_id == clinic_id,
+        )
         if for_update:
             q = q.with_for_update()
         return q.first()
@@ -99,7 +106,7 @@ class AppointmentRepository:
         notes: Optional[str],
         status: str,
         booked_by: UUID,
-        commit: bool = True,
+        commit: bool = False,
     ) -> Appointment:
         appt = Appointment(
             clinic_id=clinic_id,
@@ -118,23 +125,29 @@ class AppointmentRepository:
             db.flush()
         return appt
 
+    def _get_appointment_by_id_unscoped(
+        self,
+        db: Session,
+        appointment_id: UUID,
+    ) -> Optional[Appointment]:
+        """Internal use only — no clinic filter. Use only when clinic is already validated upstream."""
+        return db.query(Appointment).filter(Appointment.appointment_id == appointment_id).first()
+
     def get_appointment_by_id(
         self,
         db: Session,
         appointment_id: UUID,
-        clinic_id: Optional[UUID] = None,
+        clinic_id: UUID,
     ) -> Optional[Appointment]:
-        """Fetch an appointment by ID.
-
-        Always pass clinic_id for external/router-facing lookups to enforce
-        tenant isolation at the DB level.  Internal service calls that operate
-        within a trusted clinic context (e.g. link_visit, waitlist promotion)
-        may omit it.
-        """
-        q = db.query(Appointment).filter(Appointment.appointment_id == appointment_id)
-        if clinic_id is not None:
-            q = q.filter(Appointment.clinic_id == clinic_id)
-        return q.first()
+        """Fetch an appointment by ID scoped to clinic. Always enforces tenant isolation."""
+        return (
+            db.query(Appointment)
+            .filter(
+                Appointment.appointment_id == appointment_id,
+                Appointment.clinic_id == clinic_id,
+            )
+            .first()
+        )
 
     def list_appointments(
         self,
@@ -193,7 +206,7 @@ class AppointmentRepository:
         position: int,
         notes: Optional[str],
         added_by: UUID,
-        commit: bool = True,
+        commit: bool = False,
     ) -> WaitlistEntry:
         entry = WaitlistEntry(
             clinic_id=clinic_id,

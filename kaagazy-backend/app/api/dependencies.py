@@ -52,6 +52,8 @@ async def get_current_user(
         db_user = user_service.get_or_create_user(
             db, MOCK_USER_ID, MOCK_EMAIL, MOCK_ROLE
         )
+        if not db_user:
+            raise HTTPException(status_code=401, detail="User not found")
         set_user_id(str(MOCK_USER_ID))
         return CurrentUser(
             user_id=db_user.user_id,
