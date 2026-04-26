@@ -28,7 +28,7 @@ class UserService:
         """
         user = user_repo.get_by_id(db, user_id)
         if not user and email:
-            user = db.query(User).filter(User.email == email).first()
+            user = user_repo.get_by_email(db, email)
         if user:
             if not user.email and email:
                 user.email = email
@@ -81,11 +81,10 @@ class UserService:
         return user
 
     def update_role(self, db: Session, user_id: UUID, role: UserRole) -> User | None:
-        user = db.query(User).filter(User.user_id == user_id).first()
+        user = user_repo.get_by_id(db, user_id)
         if user and user.role != role:
             user.role = role
-            db.commit()
-            db.refresh(user)
+            user_repo.update(db, user)
         return user
 
     def get_user(self, db: Session, user_id: UUID) -> User | None:
