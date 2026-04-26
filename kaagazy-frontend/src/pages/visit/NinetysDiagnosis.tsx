@@ -821,6 +821,14 @@ interface AddMedicineModalProps {
 const EMPTY_MED = { name: "", dosage: "", frequency: "", route: "", duration: "", quantity: "", instructions: "" };
 const DOSAGE_UNITS = ["mg", "mcg", "g", "ml", "IU", "%"];
 
+// Defense-in-depth: validate drug_id is a UUID before sending it back to the
+// server. Backend already enforces this, but a corrupted search response or a
+// future bug in the picker should not be able to put garbage on the wire.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
+
+const FREQUENCY_MAX_LEN = 50;
+
 function parseStrength(strength: string | null | undefined): { value: string; unit: string } | null {
   if (!strength || strength === "N/A") return null;
   const m = strength.match(/^(\d+\.?\d*)\s*([a-zA-Z%]+)/);
@@ -848,6 +856,16 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
     };
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  // Cancel any in-flight drug search when the modal unmounts. Without this,
+  // closing the modal mid-debounce / mid-fetch causes setState-on-unmounted
+  // warnings and a wasted network round-trip.
+  React.useEffect(() => {
+    return () => {
+      if (searchTimeout.current)  clearTimeout(searchTimeout.current);
+      if (searchAbortRef.current) searchAbortRef.current.abort();
+    };
   }, []);
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -905,7 +923,12 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
     if (!form.dosage.trim())    errs.dosage    = "Required";
     if (!form.frequency.trim()) errs.frequency = "Required";
     if (Object.keys(errs).length) { setErrors(errs); return; }
-    onAdd({ ...form, drug_id: selectedDrugId, dosage: form.dosage.trim() + dosageUnit });
+    onAdd({
+      ...form,
+      drug_id:   isUuid(selectedDrugId) ? selectedDrugId : undefined,
+      dosage:    form.dosage.trim() + dosageUnit,
+      frequency: form.frequency.trim(),
+    });
     onClose();
   };
 
@@ -1002,6 +1025,7 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
                 value={form.frequency}
                 onChange={set("frequency")}
                 placeholder="e.g. Twice daily, 1-0-1"
+                maxLength={FREQUENCY_MAX_LEN}
                 className={inputCls}
               />
               {errors.frequency && <p className={errCls}>{errors.frequency}</p>}
@@ -1309,7 +1333,7 @@ const NinetysDiagnosis: React.FC = () => {
         for (const med of latestRx.medications) {
           allMeds.push({
             id: Date.now() + Math.random(),
-            drug_id: med.drug_id ?? undefined,
+            drug_id: isUuid(med.drug_id) ? med.drug_id : undefined,
             name: med.name,
             dosage: med.dosage,
             frequency: med.frequency,
@@ -1371,7 +1395,7 @@ const NinetysDiagnosis: React.FC = () => {
       // Sync medicines: PUT if prescription already exists, POST for first create
       if (vid && JSON.stringify(medications) !== prescriptionSavedMedsSnapRef.current) {
         const medPayload = medications.map(m => ({
-          ...(m.drug_id ? { drug_id: m.drug_id } : {}),
+          ...(isUuid(m.drug_id) ? { drug_id: m.drug_id } : {}),
           name: m.name,
           dosage: m.dosage,
           frequency: m.frequency,
@@ -1466,7 +1490,7 @@ const NinetysDiagnosis: React.FC = () => {
       }
       if (JSON.stringify(medications) !== prescriptionSavedMedsSnapRef.current) {
         const medPayload = medications.map(m => ({
-          ...(m.drug_id ? { drug_id: m.drug_id } : {}),
+          ...(isUuid(m.drug_id) ? { drug_id: m.drug_id } : {}),
           name: m.name,
           dosage: m.dosage,
           frequency: m.frequency,
