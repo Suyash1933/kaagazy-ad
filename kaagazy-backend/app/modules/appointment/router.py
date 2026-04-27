@@ -92,6 +92,8 @@ def list_slots(
     doctor_id: Optional[UUID] = Query(None),
     date: Optional[datetime] = Query(None),
     available_only: bool = Query(False, description="Return only bookable (non-blocked, not full) slots"),
+    start_date: Optional[datetime] = Query(None),
+    end_date: Optional[datetime] = Query(None),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -101,6 +103,8 @@ def list_slots(
         doctor_id=doctor_id,
         date=date,
         available_only=available_only,
+        start_date=start_date,
+        end_date=end_date,
     )
     write_audit_log(
         db=db,
@@ -285,6 +289,8 @@ def list_appointments(
     doctor_id: Optional[UUID] = Query(None),
     patient_id: Optional[UUID] = Query(None),
     date: Optional[datetime] = Query(None),
+    start_date: Optional[datetime] = Query(None),
+    end_date: Optional[datetime] = Query(None),
     statuses: Optional[str] = Query(
         None,
         description="Comma-separated statuses to include, e.g. 'scheduled,confirmed,in_progress'",
@@ -309,6 +315,8 @@ def list_appointments(
         date=date,
         patient_id=patient_id,
         statuses=status_list,
+        start_date=start_date,
+        end_date=end_date,
     )
     write_audit_log(
         db=db,

@@ -1,6 +1,6 @@
 """Business logic for Appointment, Slot, and Waitlist operations."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Union
 from uuid import UUID
 
@@ -43,6 +43,60 @@ class AppointmentService:
             return None
         return appointment_repo.get_slot_by_id(db, slot_id, clinic_id=clinic_id)
 
+    def _auto_generate_slots(
+        self,
+        db: Session,
+        clinic_id: UUID,
+        doctor_id: UUID,
+        start_date: datetime,
+        end_date: datetime,
+    ) -> None:
+        """Idempotently create AppointmentSlot rows from DoctorAvailabilitySchedule for the given date range."""
+        from app.modules.doctor.models import DoctorAvailabilitySchedule
+
+        schedules = (
+            db.query(DoctorAvailabilitySchedule)
+            .filter(
+                DoctorAvailabilitySchedule.doctor_id == doctor_id,
+                DoctorAvailabilitySchedule.is_active.is_(True),
+            )
+            .all()
+        )
+        if not schedules:
+            return
+
+        # Schedule times are stored as local clinic time (IST = UTC+5:30).
+        # Combine with date in IST so stored UTC values display correctly in the frontend.
+        IST = timezone(timedelta(hours=5, minutes=30))
+
+        sched_map = {s.day_of_week: s for s in schedules}
+        current = start_date.date()
+        end = end_date.date()
+        created = 0
+
+        while current <= end:
+            schedule = sched_map.get(current.weekday())  # 0=Monday, 6=Sunday
+            if schedule:
+                duration = timedelta(minutes=schedule.slot_duration_minutes)
+                slot_start = datetime.combine(current, schedule.start_time).replace(tzinfo=IST)
+                day_end = datetime.combine(current, schedule.end_time).replace(tzinfo=IST)
+                while slot_start + duration <= day_end:
+                    slot_end = slot_start + duration
+                    if not appointment_repo.slot_exists(db, doctor_id, slot_start):
+                        db.add(AppointmentSlot(
+                            doctor_id=doctor_id,
+                            clinic_id=clinic_id,
+                            start_time=slot_start,
+                            end_time=slot_end,
+                            capacity=1,
+                        ))
+                        created += 1
+                    slot_start = slot_end
+            current += timedelta(days=1)
+
+        if created:
+            db.commit()
+
     def list_slots(
         self,
         db: Session,
@@ -50,8 +104,15 @@ class AppointmentService:
         doctor_id: Optional[UUID] = None,
         date: Optional[datetime] = None,
         available_only: bool = False,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
     ) -> List[AppointmentSlot]:
-        return appointment_repo.list_slots(db, clinic_id, doctor_id, date, available_only)
+        if doctor_id:
+            if start_date and end_date:
+                self._auto_generate_slots(db, clinic_id, doctor_id, start_date, end_date)
+            elif date:
+                self._auto_generate_slots(db, clinic_id, doctor_id, date, date)
+        return appointment_repo.list_slots(db, clinic_id, doctor_id, date, available_only, start_date, end_date)
 
     def block_slot(
         self, db: Session, slot_id: UUID, clinic_id: UUID, commit: bool = True
@@ -243,8 +304,10 @@ class AppointmentService:
         date: Optional[datetime] = None,
         patient_id: Optional[UUID] = None,
         statuses: Optional[List[str]] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
     ) -> List[Appointment]:
-        return appointment_repo.list_appointments(db, clinic_id, doctor_id, date, patient_id, statuses)
+        return appointment_repo.list_appointments(db, clinic_id, doctor_id, date, patient_id, statuses, start_date, end_date)
 
     def list_waitlist(
         self,
