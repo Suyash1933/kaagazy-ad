@@ -162,13 +162,13 @@ class WaitlistEntry(Base):
     )
     patient_id = Column(
         PG_UUID(as_uuid=True),
-        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        ForeignKey("patients.patient_id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
     doctor_id = Column(
         PG_UUID(as_uuid=True),
-        ForeignKey("doctors.doctor_id", ondelete="CASCADE"),
+        ForeignKey("doctors.doctor_id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )

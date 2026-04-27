@@ -108,7 +108,8 @@ def create_visit(
 
         if visit_id is not None:
             appointment_service.link_visit(
-                db=db, appointment_id=appointment_id, visit_id=visit_id
+                db=db, appointment_id=appointment_id, visit_id=visit_id,
+                clinic_id=current_user.clinic_id,
             )
 
     return BaseAPIResponse(success=True, data=result, timestamp=_now())

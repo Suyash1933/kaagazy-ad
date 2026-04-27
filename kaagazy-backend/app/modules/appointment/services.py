@@ -82,7 +82,7 @@ class AppointmentService:
                 day_end = datetime.combine(current, schedule.end_time).replace(tzinfo=IST)
                 while slot_start + duration <= day_end:
                     slot_end = slot_start + duration
-                    if not appointment_repo.slot_exists(db, doctor_id, slot_start):
+                    if not appointment_repo.slot_exists(db, doctor_id, slot_start, clinic_id):
                         db.add(AppointmentSlot(
                             doctor_id=doctor_id,
                             clinic_id=clinic_id,
@@ -117,11 +117,9 @@ class AppointmentService:
     def block_slot(
         self, db: Session, slot_id: UUID, clinic_id: UUID, commit: bool = True
     ) -> AppointmentSlot:
-        slot = appointment_repo._get_slot_by_id_unscoped(db, slot_id, for_update=True)
+        slot = appointment_repo.get_slot_by_id(db, slot_id, clinic_id, for_update=True)
         if not slot:
             raise HTTPException(status_code=404, detail="Slot not found")
-        if slot.clinic_id != clinic_id:
-            raise HTTPException(status_code=403, detail="Access denied")
         slot.is_blocked = True
         if commit:
             db.commit()
@@ -133,11 +131,9 @@ class AppointmentService:
     def unblock_slot(
         self, db: Session, slot_id: UUID, clinic_id: UUID, commit: bool = True
     ) -> AppointmentSlot:
-        slot = appointment_repo._get_slot_by_id_unscoped(db, slot_id, for_update=True)
+        slot = appointment_repo.get_slot_by_id(db, slot_id, clinic_id, for_update=True)
         if not slot:
             raise HTTPException(status_code=404, detail="Slot not found")
-        if slot.clinic_id != clinic_id:
-            raise HTTPException(status_code=403, detail="Access denied")
         slot.is_blocked = False
         if commit:
             db.commit()
@@ -180,7 +176,7 @@ class AppointmentService:
         """
         self._check_doctor_available(db, data.doctor_id)
 
-        slot = appointment_repo._get_slot_by_id_unscoped(db, data.slot_id, for_update=True)
+        slot = appointment_repo.get_slot_by_id(db, data.slot_id, clinic_id, for_update=True)
         if not slot:
             raise HTTPException(status_code=404, detail="Slot not found")
         if slot.is_blocked:
@@ -192,11 +188,6 @@ class AppointmentService:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Slot does not belong to the specified doctor",
-            )
-        if slot.clinic_id != clinic_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Slot does not belong to this clinic",
             )
 
         if slot.booked_count >= slot.capacity:
@@ -237,13 +228,13 @@ class AppointmentService:
         added_by: UUID,
         commit: bool = True,
     ) -> WaitlistEntry:
-        existing = appointment_repo.get_active_waitlist_entry(db, slot.slot_id, patient_id)
+        existing = appointment_repo.get_active_waitlist_entry(db, slot.slot_id, patient_id, clinic_id)
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Patient is already on waitlist at position {existing.position}",
             )
-        position = appointment_repo.get_max_waitlist_position(db, slot.slot_id) + 1
+        position = appointment_repo.get_max_waitlist_position(db, slot.slot_id, clinic_id) + 1
         return appointment_repo.create_waitlist_entry(
             db,
             clinic_id=clinic_id,
@@ -365,7 +356,7 @@ class AppointmentService:
                 detail=f"Cannot cancel an appointment with status '{current}'",
             )
 
-        slot = appointment_repo._get_slot_by_id_unscoped(db, appointment.slot_id, for_update=True)
+        slot = appointment_repo.get_slot_by_id(db, appointment.slot_id, appointment.clinic_id, for_update=True)
         if slot and slot.booked_count > 0:
             slot.booked_count -= 1
 
@@ -465,10 +456,10 @@ class AppointmentService:
         return appointment
 
     def link_visit(
-        self, db: Session, appointment_id: UUID, visit_id: UUID
+        self, db: Session, appointment_id: UUID, visit_id: UUID, clinic_id: UUID
     ) -> Optional[Appointment]:
         """Called by the visits module after a visit is created."""
-        appt = appointment_repo._get_appointment_by_id_unscoped(db, appointment_id)
+        appt = appointment_repo.get_appointment_by_id(db, appointment_id, clinic_id=clinic_id)
         if not appt:
             return None
         appt.visit_id = visit_id
@@ -505,7 +496,7 @@ class AppointmentService:
                 ),
             )
 
-        slot = appointment_repo._get_slot_by_id_unscoped(db, appointment.slot_id, for_update=True)
+        slot = appointment_repo.get_slot_by_id(db, appointment.slot_id, appointment.clinic_id, for_update=True)
         if slot and slot.booked_count > 0:
             slot.booked_count -= 1
 

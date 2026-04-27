@@ -45,18 +45,6 @@ class AppointmentRepository:
             db.flush()
         return slot
 
-    def _get_slot_by_id_unscoped(
-        self,
-        db: Session,
-        slot_id: UUID,
-        for_update: bool = False,
-    ) -> Optional[AppointmentSlot]:
-        """Internal use only — no clinic filter. Use only when clinic is already validated upstream."""
-        q = db.query(AppointmentSlot).filter(AppointmentSlot.slot_id == slot_id)
-        if for_update:
-            q = q.with_for_update()
-        return q.first()
-
     def get_slot_by_id(
         self,
         db: Session,
@@ -73,12 +61,13 @@ class AppointmentRepository:
             q = q.with_for_update()
         return q.first()
 
-    def slot_exists(self, db: Session, doctor_id: UUID, start_time: datetime) -> bool:
+    def slot_exists(self, db: Session, doctor_id: UUID, start_time: datetime, clinic_id: UUID) -> bool:
         return (
             db.query(AppointmentSlot)
             .filter(
                 AppointmentSlot.doctor_id == doctor_id,
                 AppointmentSlot.start_time == start_time,
+                AppointmentSlot.clinic_id == clinic_id,
             )
             .first()
             is not None
@@ -142,14 +131,6 @@ class AppointmentRepository:
             db.flush()
         return appt
 
-    def _get_appointment_by_id_unscoped(
-        self,
-        db: Session,
-        appointment_id: UUID,
-    ) -> Optional[Appointment]:
-        """Internal use only — no clinic filter. Use only when clinic is already validated upstream."""
-        return db.query(Appointment).filter(Appointment.appointment_id == appointment_id).first()
-
     def get_appointment_by_id(
         self,
         db: Session,
@@ -199,22 +180,27 @@ class AppointmentRepository:
     # ── Waitlist ──────────────────────────────────────────────────────────────
 
     def get_active_waitlist_entry(
-        self, db: Session, slot_id: UUID, patient_id: UUID
+        self, db: Session, slot_id: UUID, patient_id: UUID, clinic_id: UUID
     ) -> Optional[WaitlistEntry]:
         return (
             db.query(WaitlistEntry)
             .filter(
                 WaitlistEntry.slot_id == slot_id,
                 WaitlistEntry.patient_id == patient_id,
+                WaitlistEntry.clinic_id == clinic_id,
                 WaitlistEntry.is_active.is_(True),
             )
             .first()
         )
 
-    def get_max_waitlist_position(self, db: Session, slot_id: UUID) -> int:
+    def get_max_waitlist_position(self, db: Session, slot_id: UUID, clinic_id: UUID) -> int:
         return (
             db.query(func.max(WaitlistEntry.position))
-            .filter(WaitlistEntry.slot_id == slot_id, WaitlistEntry.is_active.is_(True))
+            .filter(
+                WaitlistEntry.slot_id == slot_id,
+                WaitlistEntry.clinic_id == clinic_id,
+                WaitlistEntry.is_active.is_(True),
+            )
             .scalar()
         ) or 0
 
