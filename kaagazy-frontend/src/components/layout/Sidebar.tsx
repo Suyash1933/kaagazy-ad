@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAddPatient } from "../../contexts/AddPatientContext";
+import { useBookAppointment } from "../../contexts/BookAppointmentContext";
 import {
   SearchIcon,
   MenuIcon,
@@ -31,19 +32,19 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { id: "dashboard", icon: <MenuIcon />, label: "Dashboard", path: "/dashboard" , bold: true },
-  { id: "diagnosis", icon: <AnalyticsIcon />, label: "Diagnosis", path: "/start-visit" },
-  { id: "appointments", icon: <CalendarIcon />, label: "Appointments" },
-  { id: "patients", icon: <UsersIcon />, label: "Patients", path: "/patients", bold: true },
-  { id: "doctors", icon: <StethoscopeIcon />, label: "Doctors", bold: true },
-  { id: "pharmacy", icon: <CapsuleIcon />, label: "Pharmacy" },
+  { id: "dashboard",    icon: <MenuIcon />,        label: "Dashboard",    path: "/dashboard",    bold: true },
+  { id: "diagnosis",    icon: <AnalyticsIcon />,   label: "Diagnosis",    path: "/start-visit" },
+  { id: "appointments", icon: <CalendarIcon />,    label: "Appointments", path: "/appointments" },
+  { id: "patients",     icon: <UsersIcon />,       label: "Patients",     path: "/patients",     bold: true },
+  { id: "doctors",      icon: <StethoscopeIcon />, label: "Doctors",      path: "/doctors",      bold: true },
+  { id: "pharmacy",     icon: <CapsuleIcon />,     label: "Pharmacy" },
 ];
 
 const plusMenuItems = [
-  { id: "create-bill",        icon: <ReceiptIcon />,          label: "Create Bill" },
-  { id: "create-appointment", icon: <CalendarIcon />,          label: "Create Appointment" },
-  { id: "add-patient",        icon: <UserPlusIcon />,          label: "Add Patient" },
-  { id: "create-expense",     icon: <CircleDollarSignIcon />,  label: "Create Expense" },
+  { id: "create-bill",        icon: <ReceiptIcon />,         label: "Create Bill" },
+  { id: "create-appointment", icon: <CalendarIcon />,        label: "Create Appointment" },
+  { id: "add-patient",        icon: <UserPlusIcon />,        label: "Add Patient" },
+  { id: "create-expense",     icon: <CircleDollarSignIcon />, label: "Create Expense" },
 ];
 
 export const Sidebar: React.FC = () => {
@@ -52,18 +53,21 @@ export const Sidebar: React.FC = () => {
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
   const [plusMenuPos, setPlusMenuPos] = useState({ top: 0, left: 0 });
   const desktopPlusBtnRef = useRef<HTMLButtonElement>(null);
-  const mobilePlusBtnRef = useRef<HTMLButtonElement>(null);
+  const mobilePlusBtnRef  = useRef<HTMLButtonElement>(null);
   const plusMenuRef = useRef<HTMLDivElement>(null);
 
   const navigate = useNavigate();
   const location = useLocation();
-  const { openAddPatientModal } = useAddPatient();
+  const { openAddPatientModal }       = useAddPatient();
+  const { openBookAppointmentModal }  = useBookAppointment();
 
   // Derive active item from current path
   const activeItem = (() => {
     const p = location.pathname;
-    if (p.startsWith("/patients")) return "patients";
+    if (p.startsWith("/patients"))    return "patients";
+    if (p.startsWith("/doctors") || p.startsWith("/roster")) return "doctors";
     if (p.startsWith("/start-visit") || p.startsWith("/90sdiagnosis") || p.startsWith("/soap") || p.startsWith("/continue-diagnosis")) return "diagnosis";
+    if (p.startsWith("/appointments")) return "appointments";
     if (p === "/" || p === "/dashboard") return "dashboard";
     return "";
   })();
@@ -90,7 +94,7 @@ export const Sidebar: React.FC = () => {
     const isDesktop = window.innerWidth >= 1024;
     if (isDesktop) {
       const sidebarW = isExpanded ? 240 : 72;
-      const popupH = 248;
+      const popupH   = 248;
       const top = Math.min(
         Math.max(rect.top + rect.height / 2 - popupH / 2, 16),
         window.innerHeight - popupH - 16
@@ -103,7 +107,8 @@ export const Sidebar: React.FC = () => {
   };
 
   const handlePlusMenuItemClick = (id: string) => {
-    if (id === "add-patient") openAddPatientModal();
+    if (id === "add-patient")        openAddPatientModal();
+    if (id === "create-appointment") openBookAppointmentModal();
     setIsPlusMenuOpen(false);
     setIsMobileOpen(false);
   };
@@ -157,7 +162,7 @@ export const Sidebar: React.FC = () => {
       {/* Nav items */}
       <nav className="flex flex-col gap-0.5 px-3 flex-1 overflow-y-auto">
         {navItems.map((item) => {
-          const isActive = activeItem === item.id;
+          const isActive   = activeItem === item.id;
           const isPatients = item.id === "patients";
           return (
             <button

@@ -14,7 +14,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, UUID as PG_UUID
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import relationship
 
 from app.core.db import Base
@@ -24,17 +24,21 @@ from app.modules.prescription.schemas import PrescriptionStatus
 class DrugMaster(Base):
     __tablename__ = "drug_master"
 
-    drug_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
-    generic_name = Column(String(100), nullable=False, index=True)
-    brand_names = Column(ARRAY(Text), nullable=True)
-    drug_class = Column(String(100), nullable=True)
-    dosage_forms = Column(ARRAY(Text), nullable=True)
-    standard_dosages = Column(ARRAY(Text), nullable=True)
-    contraindications = Column(Text, nullable=True)
-    common_interactions = Column(ARRAY(Text), nullable=True)
-    pregnancy_category = Column(String(10), nullable=True)
-    requires_prescription = Column(Boolean, default=True, nullable=False)
-    is_controlled = Column(Boolean, default=False, nullable=False)
+    drug_id    = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    drug_name  = Column(String(200), nullable=False, index=True)   # brand / trade name
+    generic_name = Column(String(200), nullable=False, index=True)
+    drug_type  = Column(String(20),  nullable=False)               # tablet/capsule/liquid/injection/topical
+    manufacturer = Column(String(200), nullable=True)
+    strength   = Column(String(50),  nullable=False)               # e.g. "500mg", "5mg/5ml"
+    unit       = Column(String(20),  nullable=True)                # e.g. "mg", "ml"
+    is_controlled_substance = Column(Boolean, default=False, nullable=False)
+    clinic_id  = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("clinics.clinic_id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    is_active  = Column(Boolean, default=True, nullable=False)
     created_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

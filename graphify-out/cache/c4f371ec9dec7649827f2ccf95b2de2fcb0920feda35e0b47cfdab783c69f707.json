@@ -1,0 +1,1 @@
+{"nodes": [{"id": "ui_textinput", "label": "TextInput", "file_type": "code", "source_file": "kaagazy-frontend/src/components/ui/TextInput.tsx", "source_location": "L8-L28", "source_url": "kaagazy-frontend/src/components/ui/TextInput.tsx#L8-L28", "captured_at": "2026-04-27", "author": "EXTRACTED", "contributor": "graphify"}], "edges": [], "hyperedges": []}

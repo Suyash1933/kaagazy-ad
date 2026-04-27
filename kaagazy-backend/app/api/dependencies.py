@@ -52,11 +52,13 @@ async def get_current_user(
         db_user = user_service.get_or_create_user(
             db, MOCK_USER_ID, MOCK_EMAIL, MOCK_ROLE
         )
+        if not db_user:
+            raise HTTPException(status_code=401, detail="User not found")
         set_user_id(str(MOCK_USER_ID))
         return CurrentUser(
-            user_id=MOCK_USER_ID,
+            user_id=db_user.user_id,
             email=MOCK_EMAIL,
-            role=MOCK_ROLE,
+            role=getattr(db_user.role, "value", str(db_user.role)) if db_user and db_user.role else "",
             clinic_id=db_user.clinic_id,
         )
 

@@ -23,6 +23,12 @@ SOAP_NOTE_NOT_FOUND = "SOAP note not found"
 USER_NOT_FOUND = "User not found"
 CLINIC_NOT_FOUND = "No clinic found for this user"
 
+# ── Drug Master ───────────────────────────────────────────────────────────────
+
+DRUG_NOT_FOUND        = "Drug not found"
+DRUG_DUPLICATE        = "A drug with the same generic name and strength already exists"
+GLOBAL_DRUG_ADMIN_ONLY = "Only system admins can create or modify global drugs"
+
 # ── Domain validation ──────────────────────────────────────────────────────────
 
 INVALID_DOCTOR_ID = "doctor_id does not resolve to a user with the Doctor role"

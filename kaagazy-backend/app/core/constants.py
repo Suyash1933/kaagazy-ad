@@ -11,6 +11,8 @@ ACCESS_DENIED_DETAIL = "Access denied"
 
 MOCK_USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 MOCK_EMAIL = "mock@test.com"
+# Least-privilege default. The mock user is seeded with Doctor role on first DB creation.
+# For admin-only flows in dev, run: UPDATE users SET role='Admin' WHERE user_id='11111111-...'
 MOCK_ROLE = "Doctor"
 
 # Environments where AUTH_ENABLED=False is permitted (enforced at startup).
