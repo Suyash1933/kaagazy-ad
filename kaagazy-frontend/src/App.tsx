@@ -30,6 +30,9 @@ import { AddDoctorModal } from "./components/doctors";
 import { BookAppointmentModal } from "./components/appointments";
 import DoctorListPage from "./pages/doctors/DoctorListPage";
 import AppointmentsPage from "./pages/appointments/AppointmentsPage";
+import AppointmentCalendarPage from "./pages/appointments/AppointmentCalendarPage";
+import AppointmentConfirmationPage from "./pages/appointments/AppointmentConfirmationPage";
+import ReceptionistQueuePage from "./pages/appointments/ReceptionistQueuePage";
 
 const GlobalModals: React.FC = () => {
   const { isAddPatientModalOpen, closeAddPatientModal } = useAddPatient();
@@ -97,6 +100,9 @@ const App: React.FC = () => {
                 {/* TODO(API): /doctors requires admin role — add RequireAdmin guard in Phase 3 */}
                 <Route path="/doctors" element={<DoctorListPage />} />
                 <Route path="/appointments" element={<AppointmentsPage />} />
+                <Route path="/appointments/calendar" element={<AppointmentCalendarPage />} />
+                <Route path="/appointments/confirmation/:id" element={<AppointmentConfirmationPage />} />
+                <Route path="/appointments/queue" element={<ReceptionistQueuePage />} />
               </Route>
 
               <Route path="/" element={<Navigate to="/login" replace />} />

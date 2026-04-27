@@ -36,9 +36,16 @@ def patient_exists(db: Session, patient_id: UUID) -> bool:
 
 def doctor_exists_and_is_doctor(db: Session, doctor_id: UUID) -> bool:
     from app.modules.user.models import User
+    from app.modules.doctor.models import Doctor
+    
 
+    # Accept a users row with role=Doctor
     user = db.query(User).filter(User.user_id == doctor_id).first()
-    return user is not None and user.role == ROLE_DOCTOR
+    if user is not None and user.role == "Doctor":
+        return True
+    # Also accept a direct doctor_id from the doctors table
+    doctor = db.query(Doctor).filter(Doctor.doctor_id == doctor_id).first()
+    return doctor is not None and doctor.is_active
 
 
 def create_visit(db: Session, visit: Visit) -> Visit:

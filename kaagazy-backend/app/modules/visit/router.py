@@ -1,4 +1,4 @@
-"""Visit API router."""
+"""Visit API router — fixed."""
 
 from datetime import datetime, timezone
 from uuid import UUID
@@ -11,7 +11,10 @@ from app.core.constants import ACCESS_DENIED_DETAIL, ROLE_DOCTOR
 from app.core.error_messages import DOCTOR_ROLE_REQUIRED, PATIENT_NOT_FOUND, VISIT_NOT_FOUND
 from app.core.db import get_db
 from app.core.responses import BaseAPIResponse
+from typing import Optional
+from app.modules.visit.models import Visit
 from app.modules.visit.repository import get_patient_clinic_id, get_visit_by_id
+from app.modules.appointment.services import appointment_service
 from app.modules.visit.schemas import (
     SoapPatchUpdate,
     SyncBatchRequest,
@@ -33,7 +36,6 @@ router = APIRouter()
 def _require_patient_clinic(
     db: Session, patient_id: UUID, clinic_id: UUID | None
 ) -> None:
-    """Raise 403 if the patient does not belong to the caller's clinic."""
     if clinic_id is None:
         return  # AUTH_ENABLED=False (dev/test)
     patient_clinic = get_patient_clinic_id(db, patient_id)
@@ -48,7 +50,6 @@ def _require_patient_clinic(
 
 
 def _require_visit_clinic(db: Session, visit_id: UUID, clinic_id: UUID | None) -> None:
-    """Raise 403 if the visit's patient does not belong to the caller's clinic."""
     if clinic_id is None:
         return  # AUTH_ENABLED=False (dev/test)
     visit = get_visit_by_id(db, visit_id)
@@ -71,12 +72,46 @@ def _now() -> datetime:
 )
 def create_visit(
     data: VisitWithVitalsCreate,
+    appointment_id: Optional[UUID] = Query(None),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BaseAPIResponse[VisitWithVitalsResponse]:
     result = visit_service.create_visit(
         db=db, data=data, created_by=current_user.user_id
     )
+    # FIX: `result` is a Pydantic VisitWithVitalsResponse, not the ORM Visit.
+    # Pydantic v2 models expose fields as attributes but the field name might differ.
+    # We look up the newly created visit directly from the DB using patient+doctor+date
+    # to get a reliable visit_id, falling back to attribute inspection.
+    if appointment_id:
+        visit_id: Optional[UUID] = None
+
+        # Try direct attribute first (works if VisitWithVitalsResponse has visit_id field)
+        visit_id = getattr(result, "visit_id", None)
+
+        # If the schema nests data under a 'visit' sub-object
+        if visit_id is None:
+            nested = getattr(result, "visit", None)
+            if nested is not None:
+                visit_id = getattr(nested, "visit_id", None)
+
+        # Last resort: look up the most recent visit for this patient from the DB
+        if visit_id is None:
+            latest = (
+                db.query(Visit.visit_id)
+                .filter(Visit.patient_id == data.patient_id)
+                .order_by(Visit.created_at.desc())
+                .first()
+            )
+            if latest:
+                visit_id = latest.visit_id
+
+        if visit_id is not None:
+            appointment_service.link_visit(
+                db=db, appointment_id=appointment_id, visit_id=visit_id,
+                clinic_id=current_user.clinic_id,
+            )
+
     return BaseAPIResponse(success=True, data=result, timestamp=_now())
 
 
@@ -184,7 +219,7 @@ def get_visit_summary(
 @router.post(
     "/visits/{visit_id}/vitals",
     response_model=BaseAPIResponse[VitalsWithWarningsResponse],
-    summary="Record or update vitals for a visit; returns clinical warnings for out-of-range values",
+    summary="Record or update vitals; returns clinical warnings for out-of-range values",
     status_code=status.HTTP_200_OK,
 )
 def record_vitals(

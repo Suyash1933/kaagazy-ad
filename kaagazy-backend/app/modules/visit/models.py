@@ -34,7 +34,7 @@ class Visit(Base):
     )
     doctor_id = Column(
         PG_UUID(as_uuid=True),
-        ForeignKey("users.user_id"),
+        ForeignKey("doctors.doctor_id"),
         nullable=False,
         index=True,
     )

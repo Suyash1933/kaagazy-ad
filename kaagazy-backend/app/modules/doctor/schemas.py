@@ -108,3 +108,5 @@ class DoctorRosterItem(BaseModel):
     phone: Optional[str]
     email: Optional[str]
     availability_schedules: List[AvailabilityScheduleResponse] = []
+class DoctorStatusUpdate(BaseModel):
+    status: Literal["Present", "Break", "On Leave", "Absent"]
