@@ -294,53 +294,9 @@ def seed(clinic_id: UUID, doctor_id: UUID, patient_id: UUID, patient2_id: UUID =
         else:
             print("· Patient preferences already exists")
 
-        # ── Drug Master ────────────────────────────────────────────────────────
-        # Check by generic name
-        from app.modules.prescription.models import DrugMaster
-        existing_drugs = {
-            r.generic_name
-            for r in db.execute(select(DrugMaster)).scalars().all()
-        }
-
-        drug_rows = [
-            DrugMaster(
-                generic_name="Metformin",
-                brand_names=["Glycomet", "Glucophage"],
-                drug_class="Biguanide",
-                dosage_forms=["Tablet 500mg", "Tablet 850mg", "Tablet 1000mg"],
-                standard_dosages=["500mg BD", "850mg BD", "1000mg BD"],
-                requires_prescription=True,
-                is_controlled=False,
-            ),
-            DrugMaster(
-                generic_name="Amlodipine",
-                brand_names=["Norvasc", "Amlo"],
-                drug_class="Calcium Channel Blocker",
-                dosage_forms=["Tablet 5mg", "Tablet 10mg"],
-                standard_dosages=["5mg OD", "10mg OD"],
-                requires_prescription=True,
-                is_controlled=False,
-            ),
-            DrugMaster(
-                generic_name="Paracetamol",
-                brand_names=["Crocin", "Dolo", "Tylenol"],
-                drug_class="Analgesic / Antipyretic",
-                dosage_forms=["Tablet 500mg", "Tablet 650mg", "Syrup 125mg/5ml"],
-                standard_dosages=["500mg QID", "650mg TDS"],
-                requires_prescription=False,
-                is_controlled=False,
-            ),
-        ]
-        added_drugs = []
-        for drug in drug_rows:
-            if drug.generic_name not in existing_drugs:
-                db.add(drug)
-                added_drugs.append(drug.generic_name)
-        if added_drugs:
-            db.commit()
-            print(f"✓ Drugs seeded: {', '.join(added_drugs)}")
-        else:
-            print("· Drugs already exist")
+        # ── Drug Master (NLEM 2022) ────────────────────────────────────────────
+        from scripts.seed_drugs import run as seed_drugs
+        seed_drugs()
 
         # ── Visits + Vitals ────────────────────────────────────────────────────
         from app.modules.visit.models import Visit, Vitals

@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -16,6 +17,7 @@ from app.api.v1.endpoints import allergies, onboarding, patients
 from app.modules.visit.router import router as visits_router
 from app.modules.prescription.router import router as prescriptions_router
 from app.modules.soap_note.router import router as soap_note_router
+from app.modules.drug.router import router as drug_router
 from app.modules.soap_note import models as soap_note_models  # noqa: F401
 from app.core.config import settings
 from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS
@@ -427,6 +429,71 @@ def _apply_migrations() -> None:
             )
         """))
 
+        # ── Drug Master: migrate to new schema ────────────────────────────────
+        # Enable pg_trgm for fuzzy search
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+
+        # Add new columns (idempotent)
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS drug_name VARCHAR(200)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS drug_type VARCHAR(20)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS manufacturer VARCHAR(200)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS strength VARCHAR(50)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS unit VARCHAR(20)"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS is_controlled_substance BOOLEAN NOT NULL DEFAULT false"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS clinic_id UUID REFERENCES clinics(clinic_id) ON DELETE CASCADE"))
+        conn.execute(text("ALTER TABLE drug_master ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true"))
+
+        # Backfill drug_name from generic_name for any legacy rows
+        conn.execute(text("""
+            UPDATE drug_master
+            SET drug_name = generic_name
+            WHERE drug_name IS NULL AND generic_name IS NOT NULL
+        """))
+
+        # Backfill strength for any legacy rows that have none
+        conn.execute(text("""
+            UPDATE drug_master SET strength = 'N/A' WHERE strength IS NULL
+        """))
+
+        # Backfill drug_type for any legacy rows
+        conn.execute(text("""
+            UPDATE drug_master SET drug_type = 'tablet' WHERE drug_type IS NULL
+        """))
+
+        # Make the new required columns NOT NULL now that they are backfilled
+        conn.execute(text("ALTER TABLE drug_master ALTER COLUMN drug_name SET NOT NULL"))
+        conn.execute(text("ALTER TABLE drug_master ALTER COLUMN drug_type SET NOT NULL"))
+        conn.execute(text("ALTER TABLE drug_master ALTER COLUMN strength SET NOT NULL"))
+
+        # Deduplicate unique index: global drugs (clinic_id IS NULL)
+        conn.execute(text("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_global
+            ON drug_master (LOWER(generic_name), LOWER(strength))
+            WHERE clinic_id IS NULL
+        """))
+
+        # Deduplicate unique index: clinic-specific drugs
+        conn.execute(text("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_clinic
+            ON drug_master (LOWER(generic_name), LOWER(strength), clinic_id)
+            WHERE clinic_id IS NOT NULL
+        """))
+
+        # Drop legacy columns no longer in the ORM model (idempotent).
+        # SAFETY: column names below are hardcoded string literals defined in this
+        # function — they are NOT derived from user input, so there is no injection
+        # risk.  Do not make this list dynamic without adding an allowlist check.
+        _LEGACY_DRUG_COLS = (
+            "brand_names", "drug_class", "dosage_forms", "standard_dosages",
+            "contraindications", "common_interactions", "pregnancy_category",
+            "requires_prescription", "is_controlled",
+        )
+        _ALLOWED_COL_RE = re.compile(r"^[a-z_]+$")
+        for col in _LEGACY_DRUG_COLS:
+            if not _ALLOWED_COL_RE.match(col):
+                raise ValueError(f"Unexpected column name in migration allowlist: {col!r}")
+            conn.execute(text(f"ALTER TABLE drug_master DROP COLUMN IF EXISTS {col}"))
+
         # ── Doctor soft-delete columns ─────────────────────────────────────
         conn.execute(text(
             "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP WITH TIME ZONE"
@@ -439,7 +506,30 @@ def _apply_migrations() -> None:
 
 
 def _apply_concurrent_indexes() -> None:
-    """Create performance indexes using AUTOCOMMIT (CONCURRENTLY cannot run in a transaction)."""
+    """Create performance indexes using AUTOCOMMIT (CONCURRENTLY cannot run in a transaction).
+
+    All index names, table names, and column expressions in _INDEXES / _GIN_INDEXES are
+    hardcoded string literals defined in this function — not user-supplied. The runtime
+    regex checks below are a defense-in-depth guard so a future developer can't introduce
+    user-derived identifiers into these tuples without it failing loudly.
+    """
+    # `^[a-z_][a-z0-9_]*$` — single SQL identifier (no quotes, no special chars).
+    _IDENT_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+    # Column expression: comma-separated identifiers, each optionally followed by ASC/DESC.
+    _COLS_RE  = re.compile(
+        r"^\s*[a-z_][a-z0-9_]*(?:\s+(?:ASC|DESC))?"
+        r"(?:\s*,\s*[a-z_][a-z0-9_]*(?:\s+(?:ASC|DESC))?)*\s*$",
+        re.IGNORECASE,
+    )
+
+    def _check(idx_name: str, table_name: str, columns: str) -> None:
+        if not _IDENT_RE.match(idx_name):
+            raise ValueError(f"Unsafe index name in DDL allowlist: {idx_name!r}")
+        if not _IDENT_RE.match(table_name):
+            raise ValueError(f"Unsafe table name in DDL allowlist: {table_name!r}")
+        if not _COLS_RE.match(columns):
+            raise ValueError(f"Unsafe column expression in DDL allowlist: {columns!r}")
+
     _INDEXES = [
         ("idx_patient_contact",     "patients",              "contact_number"),
         ("idx_patient_name",        "patients",              "last_name, first_name"),
@@ -451,8 +541,13 @@ def _apply_concurrent_indexes() -> None:
         ("idx_compliance_audit_ts", "compliance_audit_logs", "timestamp DESC"),
         ("idx_compliance_patient",  "compliance_audit_logs", "patient_id"),
     ]
+    _GIN_INDEXES = [
+        ("idx_drug_name_trgm",    "drug_master", "drug_name"),
+        ("idx_drug_generic_trgm", "drug_master", "generic_name"),
+    ]
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         for idx_name, table_name, columns in _INDEXES:
+            _check(idx_name, table_name, columns)
             try:
                 conn.execute(
                     text(
@@ -468,8 +563,60 @@ def _apply_concurrent_indexes() -> None:
                     table_name,
                     exc_info=True,
                 )
+        for idx_name, table_name, column in _GIN_INDEXES:
+            _check(idx_name, table_name, column)
+            try:
+                conn.execute(
+                    text(
+                        f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {idx_name}"
+                        f" ON {table_name} USING GIN ({column} gin_trgm_ops)"
+                    )
+                )
+                logger.debug("GIN index ensured: %s on %s(%s)", idx_name, table_name, column)
+            except Exception:
+                logger.warning(
+                    "Could not create GIN index %s on %s — will retry on next startup",
+                    idx_name,
+                    table_name,
+                    exc_info=True,
+                )
     logger.info("Concurrent index pass complete")
 
+
+
+_SEED_LOCK_KEY = 41815  # Stable arbitrary integer for pg_advisory_lock.
+
+
+def _seed_reference_data() -> None:
+    """Seed global reference data on first boot (or after a test DB wipe). Idempotent.
+
+    Runs on every startup via the lifespan handler but skips immediately when
+    global drug rows already exist (single COUNT(*) query). The actual seed
+    (~700 NLEM 2022 drugs) takes ~2 s on first run; repeat startups are negligible.
+
+    Multi-worker safety: wraps the check-and-seed in a session-level
+    pg_advisory_lock so concurrent cold-starts (Lambda / ECS / multiple
+    uvicorn workers) cannot all see count=0 and parallel-insert duplicates.
+    Subsequent workers block on the lock briefly, then re-check the count
+    inside the lock and skip the seed.
+    """
+    from app.modules.prescription.models import DrugMaster
+    from app.core.db import SessionLocal
+
+    with engine.connect() as lock_conn:
+        lock_conn.execute(text(f"SELECT pg_advisory_lock({_SEED_LOCK_KEY})"))
+        try:
+            with SessionLocal() as db:
+                count = db.query(DrugMaster).filter(DrugMaster.clinic_id.is_(None)).count()
+                if count == 0:
+                    logger.info("drug_master is empty — seeding NLEM 2022 reference data …")
+                    from scripts.seed_drugs import run as _seed_drugs
+                    _seed_drugs()
+                    logger.info("NLEM 2022 drug seed complete")
+                else:
+                    logger.debug("drug_master already has %d global entries — skipping seed", count)
+        finally:
+            lock_conn.execute(text(f"SELECT pg_advisory_unlock({_SEED_LOCK_KEY})"))
 
 
 @asynccontextmanager
@@ -500,24 +647,26 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _apply_migrations()
     _apply_concurrent_indexes()
+    _seed_reference_data()
 
     # Auto-seed test doctor in local dev (no-auth mode only)
     if not settings.AUTH_ENABLED:
         from app.core.dev_seeds import run_dev_seeds
         run_dev_seeds()
-
     logger.info("Application startup complete")
     yield
     logger.info("Application shutdown")
 
 
+_is_dev = settings.ENVIRONMENT in AUTH_DISABLED_ALLOWED_ENVS
+
 app = FastAPI(
     title="Kaagazy EMR API",
     description="Electronic Medical Record System API",
     version="1.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    docs_url="/docs" if _is_dev else None,
+    redoc_url="/redoc" if _is_dev else None,
+    openapi_url="/openapi.json" if _is_dev else None,
     lifespan=lifespan,
 )
 
@@ -539,6 +688,7 @@ app.include_router(onboarding.router, prefix="/api/v1", tags=["onboarding"])
 app.include_router(visits_router, prefix="/api/v1", tags=["visits"])
 app.include_router(prescriptions_router, prefix="/api/v1", tags=["prescriptions"])
 app.include_router(soap_note_router, prefix="/api/v1", tags=["soap-notes"])
+app.include_router(drug_router,      prefix="/api/v1", tags=["drugs"])
 app.include_router(doctors.router, prefix="/api/v1", tags=["doctors"])
 app.include_router(appointments_router, prefix="/api/v1", tags=["appointments"])
 
