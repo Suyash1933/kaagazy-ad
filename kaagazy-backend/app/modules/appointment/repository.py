@@ -73,11 +73,16 @@ class AppointmentRepository:
             is not None
         )
 
-    def increment_booked_count(self, db: Session, slot_id: UUID, clinic_id: UUID) -> None:
-        db.query(AppointmentSlot).filter(
+    def increment_booked_count(self, db: Session, slot_id: UUID, clinic_id: UUID) -> bool:
+        """Atomically increment booked_count only if slot has capacity and is not blocked.
+        Returns True if incremented, False if slot is full or blocked."""
+        rows = db.query(AppointmentSlot).filter(
             AppointmentSlot.slot_id == slot_id,
             AppointmentSlot.clinic_id == clinic_id,
+            AppointmentSlot.booked_count < AppointmentSlot.capacity,
+            AppointmentSlot.is_blocked.is_(False),
         ).update({AppointmentSlot.booked_count: AppointmentSlot.booked_count + 1})
+        return rows > 0
 
     def decrement_booked_count(self, db: Session, slot_id: UUID, clinic_id: UUID) -> None:
         db.query(AppointmentSlot).filter(

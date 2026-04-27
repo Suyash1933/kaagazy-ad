@@ -202,7 +202,12 @@ class AppointmentService:
                 commit=commit,
             )
 
-        appointment_repo.increment_booked_count(db, slot.slot_id, clinic_id)
+        booked = appointment_repo.increment_booked_count(db, slot.slot_id, clinic_id)
+        if not booked:
+            return self._add_to_waitlist(
+                db=db, slot=slot, patient_id=data.patient_id, doctor_id=data.doctor_id,
+                clinic_id=clinic_id, notes=data.notes, added_by=booked_by, commit=commit,
+            )
         return appointment_repo.create_appointment(
             db,
             clinic_id=clinic_id,
@@ -262,7 +267,10 @@ class AppointmentService:
             return None
 
         next_entry.is_active = False
-        appointment_repo.increment_booked_count(db, slot.slot_id, slot.clinic_id)
+        booked = appointment_repo.increment_booked_count(db, slot.slot_id, slot.clinic_id)
+        if not booked:
+            db.flush()
+            return None
 
         appt = appointment_repo.create_appointment(
             db,

@@ -152,6 +152,8 @@ class Appointment(Base):
     )
 
     slot = relationship("AppointmentSlot", back_populates="appointments")
+    patient = relationship("Patient", foreign_keys=[patient_id])
+    doctor = relationship("Doctor", foreign_keys=[doctor_id])
 
 
 class WaitlistEntry(Base):
