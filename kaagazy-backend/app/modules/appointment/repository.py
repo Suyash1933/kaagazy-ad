@@ -73,6 +73,17 @@ class AppointmentRepository:
             q = q.with_for_update()
         return q.first()
 
+    def slot_exists(self, db: Session, doctor_id: UUID, start_time: datetime) -> bool:
+        return (
+            db.query(AppointmentSlot)
+            .filter(
+                AppointmentSlot.doctor_id == doctor_id,
+                AppointmentSlot.start_time == start_time,
+            )
+            .first()
+            is not None
+        )
+
     def list_slots(
         self,
         db: Session,
@@ -80,15 +91,21 @@ class AppointmentRepository:
         doctor_id: Optional[UUID] = None,
         date: Optional[datetime] = None,
         available_only: bool = False,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
     ) -> List[AppointmentSlot]:
         q = db.query(AppointmentSlot).filter(AppointmentSlot.clinic_id == clinic_id)
         if doctor_id:
             q = q.filter(AppointmentSlot.doctor_id == doctor_id)
         if date:
             q = q.filter(func.date(AppointmentSlot.start_time) == date.date())
+        if start_date:
+            q = q.filter(AppointmentSlot.start_time >= start_date)
+        if end_date:
+            q = q.filter(AppointmentSlot.start_time <= end_date)
         if available_only:
             q = q.filter(
-                AppointmentSlot.is_blocked == False,
+                AppointmentSlot.is_blocked.is_(False),
                 AppointmentSlot.booked_count < AppointmentSlot.capacity,
             )
         return q.order_by(AppointmentSlot.start_time).all()
@@ -157,6 +174,8 @@ class AppointmentRepository:
         date: Optional[datetime] = None,
         patient_id: Optional[UUID] = None,
         statuses: Optional[List[str]] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
     ) -> List[Appointment]:
         q = (
             db.query(Appointment)
@@ -169,6 +188,10 @@ class AppointmentRepository:
             q = q.filter(Appointment.patient_id == patient_id)
         if date:
             q = q.filter(func.date(AppointmentSlot.start_time) == date.date())
+        if start_date:
+            q = q.filter(AppointmentSlot.start_time >= start_date)
+        if end_date:
+            q = q.filter(AppointmentSlot.start_time <= end_date)
         if statuses:
             q = q.filter(Appointment.status.in_(statuses))
         return q.order_by(AppointmentSlot.start_time).all()
@@ -183,7 +206,7 @@ class AppointmentRepository:
             .filter(
                 WaitlistEntry.slot_id == slot_id,
                 WaitlistEntry.patient_id == patient_id,
-                WaitlistEntry.is_active == True,
+                WaitlistEntry.is_active.is_(True),
             )
             .first()
         )
@@ -191,7 +214,7 @@ class AppointmentRepository:
     def get_max_waitlist_position(self, db: Session, slot_id: UUID) -> int:
         return (
             db.query(func.max(WaitlistEntry.position))
-            .filter(WaitlistEntry.slot_id == slot_id, WaitlistEntry.is_active == True)
+            .filter(WaitlistEntry.slot_id == slot_id, WaitlistEntry.is_active.is_(True))
             .scalar()
         ) or 0
 
@@ -228,7 +251,7 @@ class AppointmentRepository:
     def get_next_waitlist_entry(self, db: Session, slot_id: UUID) -> Optional[WaitlistEntry]:
         return (
             db.query(WaitlistEntry)
-            .filter(WaitlistEntry.slot_id == slot_id, WaitlistEntry.is_active == True)
+            .filter(WaitlistEntry.slot_id == slot_id, WaitlistEntry.is_active.is_(True))
             .order_by(WaitlistEntry.position)
             .first()
         )
@@ -241,7 +264,7 @@ class AppointmentRepository:
     ) -> List[WaitlistEntry]:
         q = db.query(WaitlistEntry).filter(
             WaitlistEntry.clinic_id == clinic_id,
-            WaitlistEntry.is_active == True,
+            WaitlistEntry.is_active.is_(True),
         )
         if slot_id:
             q = q.filter(WaitlistEntry.slot_id == slot_id)
