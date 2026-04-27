@@ -1,0 +1,1 @@
+{"nodes": [{"id": "ui_toggle", "label": "Toggle", "file_type": "code", "source_file": "kaagazy-frontend/src/components/ui/Toggle.tsx", "source_location": "L8-L18", "source_url": "kaagazy-frontend/src/components/ui/Toggle.tsx#L8-L18", "captured_at": "2026-04-27", "author": "EXTRACTED", "contributor": "graphify"}], "edges": [], "hyperedges": []}
