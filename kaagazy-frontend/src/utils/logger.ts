@@ -23,6 +23,9 @@
 type SafeLogArg = string | number | boolean;
 
 export const logger = {
+  info(message: string, ...args: SafeLogArg[]): void {
+    console.info(message, ...args);
+  },
   warn(message: string, ...args: SafeLogArg[]): void {
     console.warn(message, ...args);
   },
