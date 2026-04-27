@@ -202,9 +202,7 @@ class AppointmentService:
                 commit=commit,
             )
 
-        # Safe: slot row is held with FOR UPDATE (get_slot_by_id for_update=True),
-        # so no other transaction can read or modify booked_count until we commit.
-        slot.booked_count += 1
+        appointment_repo.increment_booked_count(db, slot.slot_id, clinic_id)
         return appointment_repo.create_appointment(
             db,
             clinic_id=clinic_id,
@@ -264,8 +262,7 @@ class AppointmentService:
             return None
 
         next_entry.is_active = False
-        # Same FOR UPDATE lock held by the outer cancel/no_show call — safe to increment.
-        slot.booked_count += 1
+        appointment_repo.increment_booked_count(db, slot.slot_id, slot.clinic_id)
 
         appt = appointment_repo.create_appointment(
             db,
@@ -357,8 +354,8 @@ class AppointmentService:
             )
 
         slot = appointment_repo.get_slot_by_id(db, appointment.slot_id, appointment.clinic_id, for_update=True)
-        if slot and slot.booked_count > 0:
-            slot.booked_count -= 1
+        if slot:
+            appointment_repo.decrement_booked_count(db, slot.slot_id, slot.clinic_id)
 
         appointment.status = "cancelled"
         appointment.cancellation_reason = cancellation_reason
@@ -497,8 +494,8 @@ class AppointmentService:
             )
 
         slot = appointment_repo.get_slot_by_id(db, appointment.slot_id, appointment.clinic_id, for_update=True)
-        if slot and slot.booked_count > 0:
-            slot.booked_count -= 1
+        if slot:
+            appointment_repo.decrement_booked_count(db, slot.slot_id, slot.clinic_id)
 
         appointment.status = "no_show"
         appointment.updated_at = _utcnow()

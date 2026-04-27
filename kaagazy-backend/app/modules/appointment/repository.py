@@ -16,7 +16,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.modules.appointment.models import Appointment, AppointmentSlot, WaitlistEntry
-from app.modules.appointment.schemas import SlotCreate
+from app.modules.appointment.schemas import AppointmentStatus, SlotCreate
 
 
 class AppointmentRepository:
@@ -73,6 +73,19 @@ class AppointmentRepository:
             is not None
         )
 
+    def increment_booked_count(self, db: Session, slot_id: UUID, clinic_id: UUID) -> None:
+        db.query(AppointmentSlot).filter(
+            AppointmentSlot.slot_id == slot_id,
+            AppointmentSlot.clinic_id == clinic_id,
+        ).update({AppointmentSlot.booked_count: AppointmentSlot.booked_count + 1})
+
+    def decrement_booked_count(self, db: Session, slot_id: UUID, clinic_id: UUID) -> None:
+        db.query(AppointmentSlot).filter(
+            AppointmentSlot.slot_id == slot_id,
+            AppointmentSlot.clinic_id == clinic_id,
+            AppointmentSlot.booked_count > 0,
+        ).update({AppointmentSlot.booked_count: AppointmentSlot.booked_count - 1})
+
     def list_slots(
         self,
         db: Session,
@@ -110,7 +123,7 @@ class AppointmentRepository:
         doctor_id: UUID,
         slot_id: UUID,
         notes: Optional[str],
-        status: str,
+        status: AppointmentStatus,
         booked_by: UUID,
         commit: bool = False,
     ) -> Appointment:

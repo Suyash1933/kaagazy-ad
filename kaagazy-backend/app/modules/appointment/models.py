@@ -34,7 +34,12 @@ class AppointmentSlot(Base):
         nullable=False,
         index=True,
     )
-    clinic_id = Column(PG_UUID(as_uuid=True), nullable=False, index=True)
+    clinic_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("clinics.clinic_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
 
     start_time = Column(DateTime(timezone=True), nullable=False, index=True)
     end_time = Column(DateTime(timezone=True), nullable=False)
@@ -71,7 +76,12 @@ class Appointment(Base):
     __tablename__ = "appointments"
 
     appointment_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4, index=True)
-    clinic_id = Column(PG_UUID(as_uuid=True), nullable=False, index=True)
+    clinic_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("clinics.clinic_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
 
     patient_id = Column(
         PG_UUID(as_uuid=True),
@@ -153,7 +163,12 @@ class WaitlistEntry(Base):
     __tablename__ = "waitlist_entries"
 
     waitlist_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4, index=True)
-    clinic_id = Column(PG_UUID(as_uuid=True), nullable=False, index=True)
+    clinic_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("clinics.clinic_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     slot_id = Column(
         PG_UUID(as_uuid=True),
         ForeignKey("appointment_slots.slot_id", ondelete="CASCADE"),
