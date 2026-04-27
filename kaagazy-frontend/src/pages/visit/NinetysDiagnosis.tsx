@@ -8,6 +8,7 @@ import { DEV_DOCTOR_ID, DEV_PATIENT_ID, IS_DEV, VITAL_RANGES } from "../../const
 import { DiagnosisAPI, DiagnosisApiError, PatientInfo } from "../../services/diagnosis.service";
 import { enqueue, setupAutoFlush } from "../../services/offline-sync.service";
 import { useOfflineSync } from "../../hooks/useOfflineSync";
+import DrugAPI, { DrugSearchResult } from "../../services/drug.service";
 
 // ─── AIScribeModal ────────────────────────────────────────────────────────────
 type ScribeStep = "idle" | "selected" | "transcribing" | "done";
@@ -801,6 +802,7 @@ const MedicineKitsPanel: React.FC = () => (
 // ─── Medicines panel ──────────────────────────────────────────────────────────
 interface MedicationItem {
   id: number;
+  drug_id?: string;
   name: string;
   dosage: string;
   frequency: string;
@@ -819,10 +821,98 @@ interface AddMedicineModalProps {
 const EMPTY_MED = { name: "", dosage: "", frequency: "", route: "", duration: "", quantity: "", instructions: "" };
 const DOSAGE_UNITS = ["mg", "mcg", "g", "ml", "IU", "%"];
 
+// Defense-in-depth: validate drug_id is a UUID before sending it back to the
+// server. Backend already enforces this, but a corrupted search response or a
+// future bug in the picker should not be able to put garbage on the wire.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
+
+const FREQUENCY_MAX_LEN = 50;
+
+function parseStrength(strength: string | null | undefined): { value: string; unit: string } | null {
+  if (!strength || strength === "N/A") return null;
+  const m = strength.match(/^(\d+\.?\d*)\s*([a-zA-Z%]+)/);
+  if (!m) return null;
+  return { value: m[1], unit: m[2] };
+}
+
 const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) => {
-  const [form, setForm] = React.useState({ ...EMPTY_MED });
+  const [form, setForm]             = React.useState({ ...EMPTY_MED });
   const [dosageUnit, setDosageUnit] = React.useState("mg");
+  const [selectedDrugId, setSelectedDrugId] = React.useState<string | undefined>(undefined);
+  const [suggestions, setSuggestions] = React.useState<DrugSearchResult[]>([]);
+  const [showSuggestions, setShowSuggestions] = React.useState(false);
   const [errors, setErrors] = React.useState<{ name?: string; dosage?: string; frequency?: string }>({});
+  const searchTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchAbortRef = React.useRef<AbortController | null>(null);
+  const nameWrapRef = React.useRef<HTMLDivElement>(null);
+
+  // Close suggestions when clicking outside
+  React.useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (nameWrapRef.current && !nameWrapRef.current.contains(e.target as Node)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  // Cancel any in-flight drug search when the modal unmounts. Without this,
+  // closing the modal mid-debounce / mid-fetch causes setState-on-unmounted
+  // warnings and a wasted network round-trip.
+  React.useEffect(() => {
+    return () => {
+      if (searchTimeout.current)  clearTimeout(searchTimeout.current);
+      if (searchAbortRef.current) searchAbortRef.current.abort();
+    };
+  }, []);
+
+  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setForm(prev => ({ ...prev, name: val }));
+    setSelectedDrugId(undefined);
+
+    if (searchTimeout.current) clearTimeout(searchTimeout.current);
+    if (searchAbortRef.current) searchAbortRef.current.abort();
+    if (val.trim().length < 3) { setSuggestions([]); setShowSuggestions(false); return; }
+
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+
+    searchTimeout.current = setTimeout(async () => {
+      try {
+        const results = await DrugAPI.searchDrugs(val.trim(), { signal: controller.signal });
+        setSuggestions(results);
+        setShowSuggestions(results.length > 0);
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        setSuggestions([]);
+        setShowSuggestions(false);
+      }
+    }, 350);
+  };
+
+  const handleSelectSuggestion = (drug: DrugSearchResult) => {
+    const brandPart = drug.drug_name !== drug.generic_name ? ` (${drug.drug_name})` : "";
+    setForm(prev => ({ ...prev, name: `${drug.generic_name}${brandPart}` }));
+    setSelectedDrugId(drug.drug_id);
+    setSuggestions([]);
+    setShowSuggestions(false);
+
+    // Auto-populate dosage value + unit from strength/unit fields
+    const parsed = parseStrength(drug.strength);
+    if (parsed) {
+      setForm(prev => ({ ...prev, dosage: parsed.value }));
+      // drug.unit (explicit unit column) takes priority; fall back to unit parsed from strength string
+      const unit = (drug.unit && DOSAGE_UNITS.includes(drug.unit))
+        ? drug.unit
+        : (DOSAGE_UNITS.includes(parsed.unit) ? parsed.unit : dosageUnit);
+      setDosageUnit(unit);
+    } else if (drug.unit && DOSAGE_UNITS.includes(drug.unit)) {
+      setDosageUnit(drug.unit);
+    }
+  };
 
   const set = (field: keyof typeof EMPTY_MED) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
@@ -833,7 +923,12 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
     if (!form.dosage.trim())    errs.dosage    = "Required";
     if (!form.frequency.trim()) errs.frequency = "Required";
     if (Object.keys(errs).length) { setErrors(errs); return; }
-    onAdd({ ...form, dosage: form.dosage.trim() + dosageUnit });
+    onAdd({
+      ...form,
+      drug_id:   isUuid(selectedDrugId) ? selectedDrugId : undefined,
+      dosage:    form.dosage.trim() + dosageUnit,
+      frequency: form.frequency.trim(),
+    });
     onClose();
   };
 
@@ -862,10 +957,44 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
 
         {/* Form */}
         <div className="px-6 py-5 flex flex-col gap-4 max-h-[70vh] overflow-y-auto">
-          {/* Name — required */}
-          <div className="flex flex-col gap-1">
+
+          {/* Name — autocomplete, required */}
+          <div className="flex flex-col gap-1" ref={nameWrapRef}>
             <label className={labelCls}>Medicine Name <span className="text-red-500">*</span></label>
-            <input value={form.name} onChange={set("name")} placeholder="e.g. Paracetamol" className={inputCls} />
+            <div className="relative">
+              <input
+                value={form.name}
+                onChange={handleNameChange}
+                onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+                placeholder="Search brand or generic name…"
+                autoComplete="off"
+                className={inputCls}
+              />
+              {showSuggestions && (
+                <ul className="absolute z-10 top-full mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                  {suggestions.map(drug => (
+                    <li
+                      key={drug.drug_id}
+                      onMouseDown={() => handleSelectSuggestion(drug)}
+                      className="px-3 py-2.5 cursor-pointer hover:bg-blue-50 flex items-center justify-between gap-2"
+                    >
+                      <span className="text-sm text-slate-800 font-medium truncate">
+                        {drug.generic_name}
+                        {drug.drug_name !== drug.generic_name && (
+                          <span className="text-slate-400 font-normal"> · {drug.drug_name}</span>
+                        )}
+                      </span>
+                      <span className="text-xs text-slate-500 whitespace-nowrap flex-shrink-0">
+                        {drug.strength}
+                        {drug.is_controlled_substance && (
+                          <span className="ml-1.5 text-red-500 font-semibold">CD</span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {errors.name && <p className={errCls}>{errors.name}</p>}
           </div>
 
@@ -892,17 +1021,13 @@ const AddMedicineModal: React.FC<AddMedicineModalProps> = ({ onClose, onAdd }) =
             </div>
             <div className="flex flex-col gap-1">
               <label className={labelCls}>Frequency <span className="text-red-500">*</span></label>
-              <select value={form.frequency} onChange={set("frequency")} className={inputCls}>
-                <option value="">Select…</option>
-                <option>Once daily</option>
-                <option>Twice daily</option>
-                <option>3 times daily</option>
-                <option>4 times daily</option>
-                <option>Every 6 hours</option>
-                <option>Every 8 hours</option>
-                <option>As needed</option>
-                <option>At bedtime</option>
-              </select>
+              <input
+                value={form.frequency}
+                onChange={set("frequency")}
+                placeholder="e.g. Twice daily, 1-0-1"
+                maxLength={FREQUENCY_MAX_LEN}
+                className={inputCls}
+              />
               {errors.frequency && <p className={errCls}>{errors.frequency}</p>}
             </div>
           </div>
@@ -1122,7 +1247,7 @@ const NinetysDiagnosis: React.FC = () => {
   }, []);
 
   // Track saved prescription so we can update/delete it
-  const prescriptionSavedMedsCountRef = useRef<number>(0);
+  const prescriptionSavedMedsSnapRef = useRef<string>("");
   const savedPrescriptionIdRef = useRef<string | null>(null);
 
   const handleVitalUpdate = (index: number, raw: string) => {
@@ -1208,6 +1333,7 @@ const NinetysDiagnosis: React.FC = () => {
         for (const med of latestRx.medications) {
           allMeds.push({
             id: Date.now() + Math.random(),
+            drug_id: isUuid(med.drug_id) ? med.drug_id : undefined,
             name: med.name,
             dosage: med.dosage,
             frequency: med.frequency,
@@ -1222,7 +1348,7 @@ const NinetysDiagnosis: React.FC = () => {
       if (prescriptions.length > 0) {
         savedPrescriptionIdRef.current = prescriptions[0].prescription_id;
       }
-      prescriptionSavedMedsCountRef.current = allMeds.length;
+      prescriptionSavedMedsSnapRef.current = JSON.stringify(allMeds);
       if (allMeds.length > 0) {
         setMedications(allMeds);
       }
@@ -1267,8 +1393,9 @@ const NinetysDiagnosis: React.FC = () => {
       }
 
       // Sync medicines: PUT if prescription already exists, POST for first create
-      if (vid && medications.length !== prescriptionSavedMedsCountRef.current) {
+      if (vid && JSON.stringify(medications) !== prescriptionSavedMedsSnapRef.current) {
         const medPayload = medications.map(m => ({
+          ...(isUuid(m.drug_id) ? { drug_id: m.drug_id } : {}),
           name: m.name,
           dosage: m.dosage,
           frequency: m.frequency,
@@ -1285,7 +1412,7 @@ const NinetysDiagnosis: React.FC = () => {
           const rx = await DiagnosisAPI.createPrescription(vid, { medications: medPayload });
           savedPrescriptionIdRef.current = rx.prescription_id;
         }
-        prescriptionSavedMedsCountRef.current = medications.length;
+        prescriptionSavedMedsSnapRef.current = JSON.stringify(medications);
       }
 
       setSaveStatus("saved");
@@ -1361,8 +1488,9 @@ const NinetysDiagnosis: React.FC = () => {
           vitals: buildVitalsPayload(vitals),
         });
       }
-      if (medications.length !== prescriptionSavedMedsCountRef.current) {
+      if (JSON.stringify(medications) !== prescriptionSavedMedsSnapRef.current) {
         const medPayload = medications.map(m => ({
+          ...(isUuid(m.drug_id) ? { drug_id: m.drug_id } : {}),
           name: m.name,
           dosage: m.dosage,
           frequency: m.frequency,
@@ -1377,7 +1505,7 @@ const NinetysDiagnosis: React.FC = () => {
           const rx = await DiagnosisAPI.createPrescription(vid!, { medications: medPayload });
           savedPrescriptionIdRef.current = rx.prescription_id;
         }
-        prescriptionSavedMedsCountRef.current = medications.length;
+        prescriptionSavedMedsSnapRef.current = JSON.stringify(medications);
       }
       navigate(`/continue-diagnosis?visit_id=${vid}&patient_id=${patientId}&doctor_id=${doctorId}`);
     } catch (err) {
