@@ -115,6 +115,31 @@ class KaagazyInfraStack(cdk.Stack):
             account_recovery=cognito.AccountRecovery.EMAIL_ONLY,
         )
 
+        # Cognito domain for hosted UI (OAuth redirects)
+        user_pool.add_domain(
+            "KaagazyCognitoDomain",
+            cognito_domain=cognito.CognitoDomainOptions(
+                domain_prefix="kaagazy-emr",
+            ),
+        )
+
+        # Google identity provider
+        google_provider = cognito.UserPoolIdentityProviderGoogle(
+            self,
+            "GoogleProvider",
+            user_pool=user_pool,
+            client_id="GOOGLE_CLIENT_ID_PLACEHOLDER",
+            client_secret_value=cdk.SecretValue.plain_text(
+                "GOOGLE_CLIENT_SECRET_PLACEHOLDER"
+            ),
+            scopes=["openid", "email", "profile"],
+            attribute_mapping=cognito.AttributeMapping(
+                email=cognito.ProviderAttribute.GOOGLE_EMAIL,
+                given_name=cognito.ProviderAttribute.GOOGLE_GIVEN_NAME,
+                family_name=cognito.ProviderAttribute.GOOGLE_FAMILY_NAME,
+            ),
+        )
+
         user_pool_client = cognito.UserPoolClient(
             self,
             "KaagazyUserPoolClient",
@@ -125,7 +150,23 @@ class KaagazyInfraStack(cdk.Stack):
                 user_srp=True,
                 admin_user_password=True,
             ),
+            o_auth=cognito.OAuthSettings(
+                flows=cognito.OAuthFlows(authorization_code_grant=True),
+                scopes=[
+                    cognito.OAuthScope.OPENID,
+                    cognito.OAuthScope.EMAIL,
+                    cognito.OAuthScope.PROFILE,
+                ],
+                callback_urls=["http://localhost:3000/login"],
+                logout_urls=["http://localhost:3000/login"],
+            ),
+            supported_identity_providers=[
+                cognito.UserPoolClientIdentityProvider.COGNITO,
+                cognito.UserPoolClientIdentityProvider.GOOGLE,
+            ],
         )
+        # Ensure Google provider is created before the client references it
+        user_pool_client.node.add_dependency(google_provider)
 
         doctor_group = cognito.CfnUserPoolGroup(
             self,

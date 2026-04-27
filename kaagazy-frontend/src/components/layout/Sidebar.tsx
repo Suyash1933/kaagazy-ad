@@ -31,7 +31,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { id: "dashboard", icon: <MenuIcon />, label: "Dashboard", path: "/" , bold: true },
+  { id: "dashboard", icon: <MenuIcon />, label: "Dashboard", path: "/dashboard" , bold: true },
   { id: "diagnosis", icon: <AnalyticsIcon />, label: "Diagnosis", path: "/start-visit" },
   { id: "appointments", icon: <CalendarIcon />, label: "Appointments" },
   { id: "patients", icon: <UsersIcon />, label: "Patients", path: "/patients", bold: true },
@@ -64,7 +64,7 @@ export const Sidebar: React.FC = () => {
     const p = location.pathname;
     if (p.startsWith("/patients")) return "patients";
     if (p.startsWith("/start-visit") || p.startsWith("/90sdiagnosis") || p.startsWith("/soap") || p.startsWith("/continue-diagnosis")) return "diagnosis";
-    if (p === "/") return "dashboard";
+    if (p === "/" || p === "/dashboard") return "dashboard";
     return "";
   })();
 

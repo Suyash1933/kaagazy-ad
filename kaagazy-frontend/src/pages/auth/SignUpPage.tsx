@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { signUp, confirmSignUp, signInWithRedirect } from "aws-amplify/auth";
+import { signUp, confirmSignUp, signOut, signInWithRedirect } from "aws-amplify/auth";
 import AuthLayout from "../../layouts/AuthLayout";
 
 type Step = "form" | "verify";
@@ -24,9 +24,11 @@ const SignUpPage: React.FC = () => {
   const handleGoogleSignIn = async () => {
     try {
       setError(null);
+      try { await signOut(); } catch { /* ignore if not signed in */ }
       await signInWithRedirect({ provider: "Google" });
     } catch (err: any) {
-      setError("Could not start Google sign in. Please try again.");
+      console.error("Google sign-in error:", err);
+      setError(err?.message || "Could not start Google sign in. Please try again.");
     }
   };
 

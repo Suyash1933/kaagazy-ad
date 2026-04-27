@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { OnboardingAPI } from "../../services/onboarding.service";
 import KaagazyLogo from "../../assets/kaagazy-full.png";
 import SwasthiqSub from "../../assets/swasthiq-sub.png";
 
@@ -28,9 +29,24 @@ const CheckCircleFilledIcon: React.FC<{ className?: string }> = ({
 
 const EmailVerificationPage: React.FC = () => {
   const navigate = useNavigate();
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleCheckMailbox = () => {
     window.open("https://mail.google.com", "_blank");
+  };
+
+  const handleVerifyAndContinue = async () => {
+    setError(null);
+    setIsVerifying(true);
+    try {
+      await OnboardingAPI.verifyEmail();
+      navigate("/dashboard", { replace: true });
+    } catch (err: any) {
+      setError(err?.message || "Verification failed. Please try again.");
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
   return (
@@ -81,13 +97,29 @@ const EmailVerificationPage: React.FC = () => {
           Verify your Email
         </p>
 
-        <button
-          type="button"
-          onClick={handleCheckMailbox}
-          className="mt-6 sm:mt-8 rounded-full bg-white px-8 sm:px-10 py-3 sm:py-3.5 text-sm sm:text-base font-medium text-slate-700 shadow-lg hover:bg-slate-50 transition-colors"
-        >
-          Check Mailbox
-        </button>
+        {error && (
+          <p className="mt-4 text-sm text-red-200 bg-red-500/20 border border-red-300/30 rounded-lg px-4 py-2">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row items-center gap-4">
+          <button
+            type="button"
+            onClick={handleVerifyAndContinue}
+            disabled={isVerifying}
+            className="rounded-full bg-white px-8 sm:px-10 py-3 sm:py-3.5 text-sm sm:text-base font-medium text-slate-700 shadow-lg hover:bg-slate-50 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {isVerifying ? "Verifying..." : "Verify & Continue"}
+          </button>
+          <button
+            type="button"
+            onClick={handleCheckMailbox}
+            className="rounded-full bg-white/15 backdrop-blur-sm border border-white/25 px-8 sm:px-10 py-3 sm:py-3.5 text-sm sm:text-base font-medium text-white hover:bg-white/25 transition-colors"
+          >
+            Check Mailbox
+          </button>
+        </div>
       </div>
     </div>
   );

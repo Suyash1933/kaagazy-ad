@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { signIn, getCurrentUser, signInWithRedirect } from "aws-amplify/auth";
+import { signIn, signOut, getCurrentUser, signInWithRedirect } from "aws-amplify/auth";
 import { Hub } from "aws-amplify/utils";
 import AuthLayout from "../../layouts/AuthLayout";
 import { OnboardingAPI, OnboardingApiError } from "../../services/onboarding.service";
@@ -67,7 +67,13 @@ const LoginPage: React.FC = () => {
       try {
         await getCurrentUser();
         if (!cancelled) {
-          await redirectAfterLogin();
+          try {
+            await redirectAfterLogin();
+          } catch {
+            // Backend unreachable or session invalid — clear the stale session
+            // so the login page is usable instead of stuck in a broken state.
+            await signOut().catch(() => {});
+          }
         }
       } catch {
         // Not signed in — stay on the login page.
@@ -76,11 +82,15 @@ const LoginPage: React.FC = () => {
 
     checkAlreadySignedIn();
 
-    // Listen for Amplify's signedIn event so we can redirect correctly after
-    // the Google OAuth redirect completes.
+    // Listen for Amplify auth events — handle both successful sign-in and
+    // OAuth redirect failures (e.g. user cancelled, token exchange error).
     const unsubscribe = Hub.listen("auth", ({ payload }) => {
       if (payload.event === "signedIn" && !cancelled) {
         redirectAfterLogin();
+      }
+      if (payload.event === "signInWithRedirect_failure" && !cancelled) {
+        console.error("OAuth redirect failure:", payload.data);
+        setError("Google sign-in failed. Please try again.");
       }
     });
 
@@ -121,9 +131,13 @@ const LoginPage: React.FC = () => {
   const handleGoogleSignIn = async () => {
     try {
       setError(null);
+      // Clear any stale session before starting OAuth — Amplify throws
+      // UserAlreadyAuthenticatedException if a previous session lingers.
+      try { await signOut(); } catch { /* ignore if not signed in */ }
       await signInWithRedirect({ provider: "Google" });
     } catch (err: any) {
-      setError("Could not start Google sign in. Please try again.");
+      console.error("Google sign-in error:", err);
+      setError(err?.message || "Could not start Google sign in. Please try again.");
     }
   };
 

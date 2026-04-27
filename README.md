@@ -45,7 +45,7 @@ Auth → Onboarding → Patient Master → Scheduling → Consultation → Billi
 
 **🧱 Architecture Overview**
 
- Frontend :-
+Frontend :-
 
 - React + TypeScript
 
@@ -76,6 +76,7 @@ Backend :-
 - Fine-grained AppSync authorization
 
 **🚀 Local Development Setup**
+
 1. Prerequisites
 
 Make sure you have:
@@ -88,32 +89,84 @@ Make sure you have:
 
 - team's AWS account with Cognito access
 
-cmd -: 
+cmd -:
 node -v
 aws configure
 
 2. Clone the repository
-git clone https://github.com/your-org/kaagazy-emr.git
-cd kaagazy-emr/kaagazy-frontend
+   git clone https://github.com/your-org/kaagazy-emr.git
+   cd kaagazy-emr/kaagazy-frontend
 
 3. Install dependencies
-npm install
+   npm install
 
 4. Configure Amplify Auth
 
 Create src/amplifyConfig.ts:
 contact team for amplify credentials
 
-
 ⚠️ Values must exactly match Cognito configuration
 (Google sign-in requires /oauth2/idpresponse redirect to be registered)
 
-5. Start the frontend
+#how to run (3 terminal )
+
+#terminal 1 - start posgress locally
+
+cd kaagazy-backend
+docker-compose up -d
+
+#terminal 2 - start backend
+
+cd kaagazy-backend
+pip install -r requirements.txt # first time only
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+#terminal 3 - Start the frontend
+cd kaagazy-frontend
+npm install # first time only
 npm start
 
 App runs on:
-👉 http://localhost:3000
 
+- Frontend: http://localhost:3000
+- Backend API: http://localhost:8000
+- Swagger Docs: http://localhost:8000/docs
+
+### Database Access (Docker)
+
+Connect to the database:
+
+```bash
+docker exec -it kaagazy_db psql -U kaagazy -d kaagazy_dev
+```
+
+**Common queries:**
+
+List all tables:
+
+```bash
+docker exec -it kaagazy_db psql -U kaagazy -d kaagazy_dev -c "\dt"
+```
+
+View all registered users:
+
+```bash
+docker exec -it kaagazy_db psql -U kaagazy -d kaagazy_dev -c "SELECT user_id, email, role, clinic_id FROM users;"
+```
+
+View all patients:
+
+```bash
+docker exec -it kaagazy_db psql -U kaagazy -d kaagazy_dev -c "SELECT patient_id, first_name, last_name, contact_number, clinic_id FROM patients;"
+```
+
+View clinics and onboarding status:
+
+```bash
+docker exec -it kaagazy_db psql -U kaagazy -d kaagazy_dev -c "SELECT clinic_id, name, onboarding_status FROM clinics;"
+```
+
+> **Note:** Tables are created when the backend starts for the first time. If `\dt` shows no tables, make sure the backend has been started at least once.
 
 **🧪 Testing Philosophy**
 
@@ -132,7 +185,6 @@ Before moving to the next sprint:
 No sprint progresses with broken authentication or partial flows
 
 **🛣️ Active Work**
-
 
 Sprint-1: Foundation & Authentication
 

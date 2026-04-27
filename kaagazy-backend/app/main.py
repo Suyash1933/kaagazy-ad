@@ -526,3 +526,8 @@ app.include_router(soap_note_router, prefix="/api/v1", tags=["soap-notes"])
 @app.get("/")
 async def root():
     return {"message": "Welcome to Kaagazy EMR API"}
+
+
+@app.get("/api/v1/health")
+async def health_check():
+    return {"status": "ok", "service": "kaagazy-emr-api"}
