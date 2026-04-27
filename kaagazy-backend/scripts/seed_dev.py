@@ -56,7 +56,7 @@ from app.modules.visit.models import Visit, Vitals
 from app.modules.visit.schemas import VisitStatus, VisitType, TemperatureUnit, WeightUnit, HeightUnit
 from app.modules.prescription.models import DrugMaster, Prescription, Medication
 from app.modules.prescription.schemas import PrescriptionStatus
-
+from app.modules.doctor.models import Doctor, DoctorAvailabilitySchedule  # noqa – registers tables for create_all
 # ── Fixed IDs (must match frontend constants.ts) ──────────────────────────────
 DEFAULT_CLINIC_ID   = UUID("22222222-2222-2222-2222-222222222222")
 DEFAULT_DOCTOR_ID   = UUID("11111111-1111-1111-1111-111111111111")

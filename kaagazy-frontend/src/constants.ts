@@ -36,6 +36,18 @@ export const ROUTES = {
   VISIT_PRESCRIPTION_OBS:     (vid: string, pid: string) => `/visits/${vid}/prescriptions/${pid}/observation`,
   DRUGS:                      "/drugs",
   DRUG:                       (id: string) => `/drugs/${id}`,
+  DOCTORS:       "/doctors",
+  DOCTOR:        (id: string) => `/doctors/${id}`,
+  DOCTOR_STATS:  "/doctors/stats",
+  SLOTS:               "/slots",
+  APPOINTMENTS:        "/appointments",
+  APPOINTMENT:         (id: string) => `/appointments/${id}`,
+  APPOINTMENT_CONFIRM: (id: string) => `/appointments/${id}/confirm`,
+  APPOINTMENT_CANCEL:  (id: string) => `/appointments/${id}/cancel`,
+  APPOINTMENT_RESCHEDULE: (id: string) => `/appointments/${id}/reschedule`,
+  APPOINTMENT_CHECKIN: (id: string) => `/appointments/${id}/checkin`,
+  APPOINTMENT_COMPLETE: (id: string) => `/appointments/${id}/complete`,
+  APPOINTMENT_NOSHOW:  (id: string) => `/appointments/${id}/no-show`,
 } as const;
 
 // ─── Dev seed identifiers ─────────────────────────────────────────────────────
@@ -66,4 +78,3 @@ export const VITAL_RANGES: Record<string, VitalRange> = {
   "BMI":            { unit: "kg/m²", rows: [{ label: "Under", color: "text-amber-400", value: "< 18.5" }, { label: "Normal", color: "text-emerald-400", value: "18.5 – 30" }, { label: "Over", color: "text-red-400", value: "> 30" }] },
   "Blood Sugar":    { unit: "mg/dL", rows: [{ label: "Low", color: "text-amber-400", value: "< 70" }, { label: "Normal", color: "text-emerald-400", value: "70 – 140" }, { label: "High", color: "text-red-400", value: "> 140" }] },
 };
-
