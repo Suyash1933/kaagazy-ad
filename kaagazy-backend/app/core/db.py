@@ -16,11 +16,14 @@ class Base(DeclarativeBase):
 
 def get_db() -> Generator:
     """
-    FastAPI dependency that yields a SQLAlchemy session scoped to the request
-    and guarantees it is closed on exit, whether or not an exception occurred.
+    FastAPI dependency that yields a SQLAlchemy session scoped to the request.
+    Explicitly rolls back on exception so uncommitted flushes never persist silently.
     """
     db = SessionLocal()
     try:
         yield db
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

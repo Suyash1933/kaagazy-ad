@@ -8,6 +8,10 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
+from app.api.v1.endpoints import doctors
+from app.modules.doctor import models as doctor_models  # noqa: F401
+from app.modules.appointment import models as appointment_models  # noqa: F401
+from app.modules.appointment.router import router as appointments_router
 
 from app.api.v1.endpoints import allergies, onboarding, patients
 from app.modules.visit.router import router as visits_router
@@ -490,6 +494,14 @@ def _apply_migrations() -> None:
                 raise ValueError(f"Unexpected column name in migration allowlist: {col!r}")
             conn.execute(text(f"ALTER TABLE drug_master DROP COLUMN IF EXISTS {col}"))
 
+        # ── Doctor soft-delete columns ─────────────────────────────────────
+        conn.execute(text(
+            "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP WITH TIME ZONE"
+        ))
+        conn.execute(text(
+            "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS deleted_by UUID"
+        ))
+
     logger.info("Schema migrations applied")
 
 
@@ -636,6 +648,11 @@ async def lifespan(app: FastAPI):
     _apply_migrations()
     _apply_concurrent_indexes()
     _seed_reference_data()
+
+    # Auto-seed test doctor in local dev (no-auth mode only)
+    if not settings.AUTH_ENABLED:
+        from app.core.dev_seeds import run_dev_seeds
+        run_dev_seeds()
     logger.info("Application startup complete")
     yield
     logger.info("Application shutdown")
@@ -672,6 +689,8 @@ app.include_router(visits_router, prefix="/api/v1", tags=["visits"])
 app.include_router(prescriptions_router, prefix="/api/v1", tags=["prescriptions"])
 app.include_router(soap_note_router, prefix="/api/v1", tags=["soap-notes"])
 app.include_router(drug_router,      prefix="/api/v1", tags=["drugs"])
+app.include_router(doctors.router, prefix="/api/v1", tags=["doctors"])
+app.include_router(appointments_router, prefix="/api/v1", tags=["appointments"])
 
 
 @app.get("/")
