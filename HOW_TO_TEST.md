@@ -55,10 +55,10 @@ Verify: open http://localhost:3000 - login page should load.
 
 | Service      | Local                               | Staging |
 | ------------ | ----------------------------------- | ------- |
-| Frontend     | http://localhost:3000               | TBD     |
-| Backend API  | http://localhost:8000/api/v1        | TBD     |
-| Swagger Docs | http://localhost:8000/docs          | TBD     |
-| Health Check | http://localhost:8000/api/v1/health | TBD     |
+| Frontend     | http://localhost:3000               | https://develop.dv1vri4k1331y.amplifyapp.com |
+| Backend API  | http://localhost:8000/api/v1        | https://84t0asi1a3.execute-api.ap-south-1.amazonaws.com/dev/api/v1 |
+| Swagger Docs | http://localhost:8000/docs          | N/A (Lambda) |
+| Health Check | http://localhost:8000/api/v1/health | https://84t0asi1a3.execute-api.ap-south-1.amazonaws.com/dev/api/v1/health |
 
 ---
 

@@ -94,7 +94,7 @@ node -v
 aws configure
 
 2. Clone the repository
-   git clone https://github.com/your-org/kaagazy-emr.git
+   git clone https://github.com/SwasthiQ/kaagazy-emr.git
    cd kaagazy-emr/kaagazy-frontend
 
 3. Install dependencies
@@ -114,6 +114,13 @@ contact team for amplify credentials
 
 cd kaagazy-backend
 docker-compose up -d
+
+---
+
+net stop postgresql-x64-17
+net stop postgresql-x64-18
+
+---
 
 #terminal 2 - start backend
 
