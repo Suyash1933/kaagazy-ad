@@ -10,7 +10,7 @@ export const API_BASE_URL =
   process.env.REACT_APP_API_BASE_URL ||
   (isLocal
     ? "http://localhost:8000/api/v1"
-    : "https://84t0asi1a3.execute-api.ap-south-1.amazonaws.com/dev/api/v1");
+    : "https://59izgw1kbf.execute-api.ap-south-1.amazonaws.com/api/v1");
 
 // ─── API routes ───────────────────────────────────────────────────────────────
 
