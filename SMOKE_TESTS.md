@@ -79,4 +79,6 @@ docker exec -it kaagazy_db psql -U kaagazy -d kaagazy_dev -c "SELECT clinic_id, 
 | 4   | Create new patient          |
 | 5   | Logout                      |
 
-**Environment:** local
+**Tested by:** _______________
+**Date:** _______________
+**Environment:** [ ] Local (`http://localhost:3000`) [ ] Staging (see Amplify Console for URL)

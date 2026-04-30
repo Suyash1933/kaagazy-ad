@@ -1,23 +1,28 @@
 // src/amplifyConfig.ts
 import { Amplify } from "aws-amplify";
 
-const isLocalhost = window.location.hostname === "localhost";
+const isLocalhost = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
 const redirectUrl = isLocalhost
   ? "http://localhost:3000/login"
   : `${window.location.origin}/login`;
 
-// Amplify v6 Auth configuration — Cognito User Pool + Google OAuth
+// Cognito configuration — values injected via environment variables (REACT_APP_*)
+// Defaults are provided for local development only.
+const userPoolId = process.env.REACT_APP_COGNITO_POOL_ID || "ap-south-1_SFPwNJ7W5";
+const userPoolClientId = process.env.REACT_APP_COGNITO_CLIENT_ID || "58bt4t5dljpmsnblteca010dd3";
+const oauthDomain = process.env.REACT_APP_COGNITO_DOMAIN || "kaagazy-emr.auth.ap-south-1.amazoncognito.com";
+
 Amplify.configure({
   Auth: {
     Cognito: {
-      userPoolId: "ap-south-1_SFPwNJ7W5",
-      userPoolClientId: "58bt4t5dljpmsnblteca010dd3",
+      userPoolId,
+      userPoolClientId,
 
       loginWith: {
         email: true,
         oauth: {
-          domain: "kaagazy-emr.auth.ap-south-1.amazoncognito.com",
+          domain: oauthDomain,
           scopes: ["openid", "email", "profile"],
           redirectSignIn: [redirectUrl],
           redirectSignOut: [redirectUrl],

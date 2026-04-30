@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 import time
 import uuid
@@ -676,10 +677,7 @@ app.add_middleware(RequestLoggingMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "https://develop.dv1vri4k1331y.amplifyapp.com",
-    ],
+    allow_origins=os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000").split(","),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -701,6 +699,3 @@ async def root():
     return {"message": "Welcome to Kaagazy EMR API"}
 
 
-@app.get("/api/v1/health")
-async def health_check():
-    return {"status": "ok", "service": "kaagazy-emr-api"}

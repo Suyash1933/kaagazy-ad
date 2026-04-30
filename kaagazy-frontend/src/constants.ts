@@ -5,12 +5,8 @@ export const IS_DEV = process.env.NODE_ENV === "development";
 // ─── API ──────────────────────────────────────────────────────────────────────
 
 /** Base URL for all backend API calls. Override via REACT_APP_API_BASE_URL in .env */
-const isLocal = window.location.hostname === "localhost";
 export const API_BASE_URL =
-  process.env.REACT_APP_API_BASE_URL ||
-  (isLocal
-    ? "http://localhost:8000/api/v1"
-    : "https://59izgw1kbf.execute-api.ap-south-1.amazonaws.com/api/v1");
+  process.env.REACT_APP_API_BASE_URL || "http://localhost:8000/api/v1";
 
 // ─── API routes ───────────────────────────────────────────────────────────────
 

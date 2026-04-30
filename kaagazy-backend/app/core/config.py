@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     AWS_COGNITO_CLIENT_ID: str | None = None
     AWS_COGNITO_REGION: str | None = None
 
+    # Test database — used by hybrid clinic users for isolated testing
+    TEST_DATABASE_URL: str | None = None
+
     # Auth toggle — set to true to enable real Cognito JWT verification
     AUTH_ENABLED: bool = False
 
@@ -45,6 +48,18 @@ class Settings(BaseSettings):
     def db_url(self) -> str:
         """DATABASE_URL with sslmode=require appended for non-local environments."""
         url = self.DATABASE_URL
+        if self.ENVIRONMENT not in ("local", "development", "test"):
+            separator = "&" if "?" in url else "?"
+            if "sslmode" not in url:
+                url = f"{url}{separator}sslmode=require"
+        return url
+
+    @property
+    def test_db_url(self) -> str | None:
+        """TEST_DATABASE_URL with sslmode=require appended for non-local environments."""
+        url = self.TEST_DATABASE_URL
+        if not url:
+            return None
         if self.ENVIRONMENT not in ("local", "development", "test"):
             separator = "&" if "?" in url else "?"
             if "sslmode" not in url:

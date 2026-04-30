@@ -55,10 +55,12 @@ Verify: open http://localhost:3000 - login page should load.
 
 | Service      | Local                               | Staging |
 | ------------ | ----------------------------------- | ------- |
-| Frontend     | http://localhost:3000               | https://develop.dv1vri4k1331y.amplifyapp.com |
-| Backend API  | http://localhost:8000/api/v1        | https://59izgw1kbf.execute-api.ap-south-1.amazonaws.com/dev/api/v1 |
+| Frontend     | http://localhost:3000               | See Amplify Console |
+| Backend API  | http://localhost:8000/api/v1        | See API Gateway Console |
 | Swagger Docs | http://localhost:8000/docs          | N/A (Lambda) |
-| Health Check | http://localhost:8000/api/v1/health | https://59izgw1kbf.execute-api.ap-south-1.amazonaws.com/dev/api/v1/health |
+| Health Check | http://localhost:8000/api/v1/health | See API Gateway Console |
+
+> **Note:** Staging and production URLs are available in the AWS Console. Do not commit them to source control.
 
 ---
 
@@ -68,8 +70,7 @@ Use any Google account. The app will create a new user on first login.
 
 ### Cognito User Pool
 
-- **Pool ID:** `ap-south-1_SFPwNJ7W5`
-- **Region:** ap-south-1 (Mumbai)
+- Check the AWS Cognito Console for Pool ID and region
 - **AWS Console:** Search "Cognito" > User pools > click the pool > Users tab
 
 ---
@@ -102,9 +103,11 @@ Use any Google account. The app will create a new user on first login.
 
 ---
 
-## Database Verification
+## Database Verification (Local Development Only)
 
-Connect to the database:
+> **Warning:** The credentials below are for the local Docker development database only. Never use these patterns for staging or production environments.
+
+Connect to the local dev database:
 
 ```bash
 docker exec -it kaagazy_db psql -U kaagazy -d kaagazy_dev

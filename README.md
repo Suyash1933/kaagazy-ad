@@ -117,8 +117,23 @@ docker-compose up -d
 
 ---
 
+If Docker port 5432 conflicts with a locally installed PostgreSQL, stop it first:
+
+**Windows (run as Administrator):**
+```bash
 net stop postgresql-x64-17
 net stop postgresql-x64-18
+```
+
+**macOS:**
+```bash
+brew services stop postgresql
+```
+
+**Linux:**
+```bash
+sudo systemctl stop postgresql
+```
 
 ---
 
@@ -139,7 +154,9 @@ App runs on:
 - Backend API: http://localhost:8000
 - Swagger Docs: http://localhost:8000/docs
 
-### Database Access (Docker)
+### Database Access (Local Development Only)
+
+> **Warning:** These credentials are for the local Docker dev database only. Never use these patterns for staging or production.
 
 Connect to the database:
 

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Optional
 from uuid import UUID
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,7 @@ from app.core.constants import (
     MOCK_ROLE,
     MOCK_USER_ID,
 )
-from app.core.db import get_db
+from app.core.db import get_db, get_test_db
 from app.core.logging_context import set_user_id
 from app.modules.user.services import user_service
 
@@ -88,3 +88,16 @@ async def get_current_user(
         first_name=given_name or (db_user.first_name if db_user else ""),
         last_name=family_name or (db_user.last_name if db_user else ""),
     )
+
+
+def get_routed_db(request: Request):
+    """
+    Route to the test database when the X-Clinic-Type: hybrid header is present.
+    Used for isolated hybrid clinic testing without polluting the main staging DB.
+    Falls back to the main database otherwise.
+    """
+    clinic_type = request.headers.get("x-clinic-type", "cloud").lower()
+    if clinic_type == "hybrid":
+        yield from get_test_db()
+    else:
+        yield from get_db()
