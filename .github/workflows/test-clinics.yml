@@ -1,7 +1,7 @@
 name: Test Suite — Cloud & Hybrid Clinics
 
 on:
-  workflow_dispatch:  # Manual trigger from GitHub UI
+  workflow_dispatch:
   pull_request:
     branches: [develop, main]
     paths:
@@ -19,8 +19,8 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: kaagazy
-          POSTGRES_PASSWORD: kaagazy_pw
+          POSTGRES_USER: ${{ secrets.TEST_DB_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
           POSTGRES_DB: kaagazy_test
         ports:
           - 5432:5432
@@ -31,8 +31,8 @@ jobs:
           --health-retries 5
 
     env:
-      DATABASE_URL: postgresql://kaagazy:kaagazy_pw@localhost:5432/kaagazy_test
-      TEST_DATABASE_URL: postgresql://kaagazy:kaagazy_pw@localhost:5432/kaagazy_test
+      DATABASE_URL: postgresql://${{ secrets.TEST_DB_USER }}:${{ secrets.TEST_DB_PASSWORD }}@localhost:5432/kaagazy_test
+      TEST_DATABASE_URL: postgresql://${{ secrets.TEST_DB_USER }}:${{ secrets.TEST_DB_PASSWORD }}@localhost:5432/kaagazy_test
       ENVIRONMENT: test
       AUTH_ENABLED: "False"
       S3_ENABLED: "False"
@@ -54,37 +54,18 @@ jobs:
         working-directory: kaagazy-backend
         run: |
           pip install -r requirements.txt
-          pip install pytest pytest-cov
-
-      - name: Create test database for hybrid clinic
-        if: matrix.clinic_type == 'hybrid'
-        run: |
-          PGPASSWORD=kaagazy_pw psql -h localhost -U kaagazy -d kaagazy_test -c "
-            SELECT 1;
-          "
-          echo "Hybrid clinic will use the same test DB with X-Clinic-Type header routing"
+          pip install pytest pytest-cov httpx
 
       - name: Run tests (${{ matrix.clinic_type }} clinic)
         working-directory: kaagazy-backend
         run: |
           if [ "$CLINIC_TYPE" = "hybrid" ]; then
-            echo "Running tests with X-Clinic-Type: hybrid header simulation"
+            echo "Running tests with hybrid clinic routing"
             export X_CLINIC_TYPE=hybrid
           fi
-          pytest tests/ -v --tb=short --co -q 2>/dev/null | head -5
-          pytest tests/ -v --tb=short
+          pytest tests/ -v --tb=short --cov=app --cov-report=term-missing --cov-fail-under=80
 
       - name: Reset test data
         if: always()
         working-directory: kaagazy-backend
-        run: |
-          python -c "
-          import psycopg2
-          conn = psycopg2.connect('postgresql://kaagazy:kaagazy_pw@localhost:5432/kaagazy_test')
-          conn.autocommit = True
-          cur = conn.cursor()
-          cur.execute('DROP SCHEMA public CASCADE')
-          cur.execute('CREATE SCHEMA public')
-          conn.close()
-          print('Test data reset complete')
-          "
+        run: python scripts/reset_test_data.py --test-only
