@@ -15,8 +15,7 @@ export async function apiRequest<T>(
     headers["Content-Type"] = "application/json";
   }
 
-  // Skip ngrok's browser warning page for free-tier tunnels.
-  headers["ngrok-skip-browser-warning"] = "true";
+
 
 
   try {

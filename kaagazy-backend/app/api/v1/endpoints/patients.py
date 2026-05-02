@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_user, CurrentUser
+from app.api.dependencies import get_current_user, get_routed_db, ensure_test_db_user, CurrentUser
 from app.core.audit import write_audit_log
 from app.core.compliance_audit import write_compliance_log
 from app.core.constants import (
@@ -11,7 +11,7 @@ from app.core.constants import (
     PATIENT_DETAIL_ROUTE,
     PATIENTS_ROUTE,
 )
-from app.core.db import get_db
+from app.core.db import get_db  # kept for other modules
 from app.core.logging_context import get_ip_address
 from app.core.responses import BaseAPIResponse
 from app.core.utils import utcnow
@@ -52,7 +52,7 @@ def _require_patient_clinic(
 def create_patient(
     patient_in: PatientFullCreate,
     current_user: CurrentUser = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(ensure_test_db_user),
 ):
     patient_in.clinic_id = current_user.clinic_id
     patient = patient_service.create_patient_full(
@@ -74,7 +74,7 @@ def create_patient(
 def get_patient(
     patient_id: UUID,
     current_user: CurrentUser = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(ensure_test_db_user),
 ):
     _require_patient_clinic(db, patient_id, current_user.clinic_id)
     patient = patient_service.get_patient_full(db=db, patient_id=patient_id)
@@ -98,7 +98,7 @@ def list_patients(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
     current_user: CurrentUser = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(ensure_test_db_user),
 ):
     patients = patient_service.get_patients(
         db=db, skip=skip, limit=limit, clinic_id=current_user.clinic_id
@@ -123,7 +123,7 @@ def update_patient(
     patient_id: UUID,
     patient_in: PatientPatchUpdate,
     current_user: CurrentUser = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(ensure_test_db_user),
 ):
     """
     Update patient using table-based structure.
@@ -160,7 +160,7 @@ def update_patient(
 def delete_patient(
     patient_id: UUID,
     current_user: CurrentUser = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(ensure_test_db_user),
 ):
     _require_patient_clinic(db, patient_id, current_user.clinic_id)
     patient = patient_service.delete_patient(db=db, patient_id=patient_id)

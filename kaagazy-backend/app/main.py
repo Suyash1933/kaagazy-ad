@@ -22,7 +22,7 @@ from app.modules.drug.router import router as drug_router
 from app.modules.soap_note import models as soap_note_models  # noqa: F401
 from app.core.config import settings
 from app.core.constants import AUTH_DISABLED_ALLOWED_ENVS
-from app.core.db import Base, engine
+from app.core.db import Base, engine, test_engine
 from app.core.exceptions import register_exception_handlers
 from app.core.logging_config import setup_logging
 from app.core.logging_context import set_ip_address, set_request_id, set_user_id
@@ -646,6 +646,9 @@ async def lifespan(app: FastAPI):
         )
 
     Base.metadata.create_all(bind=engine)
+    if test_engine is not None:
+        Base.metadata.create_all(bind=test_engine)
+        logger.info("Test database tables created")
     _apply_migrations()
     _apply_concurrent_indexes()
     _seed_reference_data()
@@ -675,9 +678,12 @@ register_exception_handlers(app)
 
 app.add_middleware(RequestLoggingMiddleware)
 
+_default_origins = "http://localhost:3000,https://develop.dv1vri4k1331y.amplifyapp.com,https://kaagazy-suy-1.dv1vri4k1331y.amplifyapp.com"
+_origins = os.environ.get("ALLOWED_ORIGINS", _default_origins).split(",")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000").split(","),
+    allow_origins=_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

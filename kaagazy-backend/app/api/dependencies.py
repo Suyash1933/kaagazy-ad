@@ -101,3 +101,38 @@ def get_routed_db(request: Request):
         yield from get_test_db()
     else:
         yield from get_db()
+
+
+def ensure_test_db_user(
+    db: Session = Depends(get_routed_db),
+    current_user: CurrentUser = Depends(get_current_user),
+    request: Request = None,
+):
+    """
+    When using hybrid routing, auto-creates the user's clinic and user record
+    in the test DB so that foreign key constraints are satisfied.
+    Returns the routed db session.
+    """
+    clinic_type = (request.headers.get("x-clinic-type", "cloud").lower() if request else "cloud")
+    if clinic_type == "hybrid" and current_user.clinic_id:
+        from app.modules.clinic.models import Clinic
+        from app.modules.user.models import User
+        if not db.get(Clinic, current_user.clinic_id):
+            db.add(Clinic(
+                clinic_id=current_user.clinic_id,
+                name="Test Clinic (auto-created)",
+                location="Test",
+                onboarding_status="completed",
+            ))
+            db.flush()
+        if not db.get(User, current_user.user_id):
+            db.add(User(
+                user_id=current_user.user_id,
+                email=current_user.email,
+                first_name=current_user.first_name,
+                last_name=current_user.last_name,
+                role=current_user.role or "Doctor",
+                clinic_id=current_user.clinic_id,
+            ))
+            db.commit()
+    return db
