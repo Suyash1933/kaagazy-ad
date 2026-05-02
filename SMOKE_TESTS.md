@@ -54,7 +54,9 @@ docker exec -it kaagazy_db psql -U kaagazy -d kaagazy_dev -c "SELECT first_name,
 2. Should redirect to `/login`
 3. Try opening `/dashboard` or `/patients` directly — should redirect back to `/login`
 
-## Quick DB Verification Commands
+## Quick DB Verification Commands (Local Dev Only)
+
+> **HIPAA/DPDPA Notice:** These queries reference PII/PHI fields. Only run against local dev databases with synthetic test data. Never run against staging/production without proper access controls and audit logging.
 
 ```bash
 # Check users
@@ -80,5 +82,7 @@ docker exec -it kaagazy_db psql -U kaagazy -d kaagazy_dev -c "SELECT clinic_id, 
 | 5   | Logout                      |
 
 **Tested by:** _______________
-**Date:** _______________
+**Date (UTC):** _______________
 **Environment:** [ ] Local (`http://localhost:3000`) [ ] Staging (see Amplify Console for URL)
+
+> **Datetime Note:** All timestamps in the system use UTC. When verifying test data, ensure timestamps are in UTC format. Test fixtures and seed data must use `datetime.now(timezone.utc)` — never local time.

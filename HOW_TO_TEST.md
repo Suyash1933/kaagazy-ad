@@ -105,7 +105,9 @@ Use any Google account. The app will create a new user on first login.
 
 ## Database Verification (Local Development Only)
 
-> **Warning:** The credentials below are for the local Docker development database only. Never use these patterns for staging or production environments.
+> **Warning:** The credentials and queries below are for the **local Docker development database only**. Never use these patterns for staging or production environments.
+>
+> **HIPAA/DPDPA Notice:** The queries below reference PII/PHI fields (names, contact numbers, emails). These must only be executed against local development databases that contain synthetic test data. Never run these queries against staging or production databases without proper access controls, audit logging, and data masking in place.
 
 Connect to the local dev database:
 

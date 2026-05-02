@@ -89,33 +89,34 @@ Make sure you have:
 
 - team's AWS account with Cognito access
 
-cmd -:
+```bash
 node -v
 aws configure
+```
 
-2. Clone the repository
-   git clone https://github.com/SwasthiQ/kaagazy-emr.git
-   cd kaagazy-emr/kaagazy-frontend
+2. Clone the repository (get URL from your team — do not share publicly)
+```bash
+git clone <repo-url>
+cd kaagazy-emr/kaagazy-frontend
+```
 
 3. Install dependencies
-   npm install
+```bash
+npm install
+```
 
-4. Configure Amplify Auth
+4. Configure Amplify Auth — contact team for Amplify/Cognito credentials
 
-Create src/amplifyConfig.ts:
-contact team for amplify credentials
+> **Note:** Cognito values must exactly match the User Pool configuration. Google sign-in requires `/oauth2/idpresponse` redirect to be registered.
 
-⚠️ Values must exactly match Cognito configuration
-(Google sign-in requires /oauth2/idpresponse redirect to be registered)
+### How to Run (3 Terminals)
 
-#how to run (3 terminal )
+#### Terminal 1 — Start PostgreSQL locally
 
-#terminal 1 - start posgress locally
-
+```bash
 cd kaagazy-backend
 docker-compose up -d
-
----
+```
 
 If Docker port 5432 conflicts with a locally installed PostgreSQL, stop it first:
 
@@ -135,18 +136,21 @@ brew services stop postgresql
 sudo systemctl stop postgresql
 ```
 
----
+#### Terminal 2 — Start backend
 
-#terminal 2 - start backend
-
+```bash
 cd kaagazy-backend
-pip install -r requirements.txt # first time only
+pip install -r requirements.txt  # first time only
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
 
-#terminal 3 - Start the frontend
+#### Terminal 3 — Start frontend
+
+```bash
 cd kaagazy-frontend
-npm install # first time only
+npm install  # first time only
 npm start
+```
 
 App runs on:
 
@@ -156,7 +160,9 @@ App runs on:
 
 ### Database Access (Local Development Only)
 
-> **Warning:** These credentials are for the local Docker dev database only. Never use these patterns for staging or production.
+> **Warning:** These credentials and queries are for the **local Docker dev database only**. Never use these patterns for staging or production.
+>
+> **HIPAA/DPDPA Notice:** Queries below reference PII/PHI fields (names, contact numbers). Only run these against local dev databases with synthetic test data. Never query staging/production PHI without proper access controls, audit logging, and data masking.
 
 Connect to the database:
 

@@ -96,7 +96,18 @@ def get_routed_db(request: Request):
     Used for isolated hybrid clinic testing without polluting the main staging DB.
     Falls back to the main database otherwise.
     """
+    import logging
+    _logger = logging.getLogger(__name__)
+
     clinic_type = request.headers.get("x-clinic-type", "cloud").lower()
+    if clinic_type not in ("cloud", "hybrid"):
+        clinic_type = "cloud"
+
+    _logger.info(
+        "DB routing: clinic_type=%s path=%s method=%s",
+        clinic_type, request.url.path, request.method,
+    )
+
     if clinic_type == "hybrid":
         yield from get_test_db()
     else:
@@ -111,9 +122,24 @@ def ensure_test_db_user(
     """
     When using hybrid routing, auto-creates the user's clinic and user record
     in the test DB so that foreign key constraints are satisfied.
+    Logs audit trail for hybrid database access.
     Returns the routed db session.
     """
+    import logging
+    _logger = logging.getLogger(__name__)
+
     clinic_type = (request.headers.get("x-clinic-type", "cloud").lower() if request else "cloud")
+    if clinic_type not in ("cloud", "hybrid"):
+        clinic_type = "cloud"
+
+    if clinic_type == "hybrid":
+        _logger.info(
+            "Hybrid DB access: user_id=%s email=%s clinic_id=%s path=%s method=%s",
+            current_user.user_id, current_user.email, current_user.clinic_id,
+            request.url.path if request else "unknown",
+            request.method if request else "unknown",
+        )
+
     if clinic_type == "hybrid" and current_user.clinic_id:
         from app.modules.clinic.models import Clinic
         from app.modules.user.models import User
