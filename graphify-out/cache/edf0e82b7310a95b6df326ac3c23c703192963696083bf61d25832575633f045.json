@@ -1,0 +1,1 @@
+{"nodes": [{"id": "ui_button", "label": "Button", "file_type": "code", "source_file": "kaagazy-frontend/src/components/ui/Button.tsx", "source_location": "L8-L37", "source_url": "kaagazy-frontend/src/components/ui/Button.tsx#L8-L37", "captured_at": "2026-04-27", "author": "EXTRACTED", "contributor": "graphify"}], "edges": [], "hyperedges": []}

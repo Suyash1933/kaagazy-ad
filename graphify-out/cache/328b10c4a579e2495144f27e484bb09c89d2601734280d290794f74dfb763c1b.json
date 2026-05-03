@@ -1,0 +1,1 @@
+{"nodes": [{"id": "sidebar_component", "label": "Sidebar (layout)", "file_type": "code", "source_file": "kaagazy-frontend/src/components/layout/Sidebar.tsx", "source_location": "L50-L298", "source_url": "kaagazy-frontend/src/components/layout/Sidebar.tsx#L50-L298", "captured_at": "2026-04-27", "author": "EXTRACTED", "contributor": "graphify"}], "edges": [], "hyperedges": []}
