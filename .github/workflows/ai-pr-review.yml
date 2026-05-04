@@ -22,8 +22,9 @@ jobs:
       - name: Get PR diff
         id: diff
         run: |
-          git fetch origin ${{ github.base_ref }}
-          git diff origin/${{ github.base_ref }}...HEAD > pr_diff.txt
+          BASE_REF=${{ github.base_ref || 'main' }}
+          git fetch origin "$BASE_REF" HEAD
+          git diff "origin/$BASE_REF...HEAD" > pr_diff.txt
           echo "diff_size=$(wc -c < pr_diff.txt)" >> $GITHUB_OUTPUT
 
       - name: Run AI Review
