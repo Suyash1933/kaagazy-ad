@@ -88,16 +88,6 @@ def setup_db():
                 is_active=True,
             ),
         ])
-        session.flush()
-        # Doctor depends on User existing
-        session.add(Doctor(
-            doctor_id=MOCK_USER_ID,
-            clinic_id=TEST_CLINIC_A_ID,
-            user_id=MOCK_USER_ID,
-            name="Mock Doctor",
-            specialization="General",
-            department="General",
-        ))
         session.commit()
     finally:
         session.close()
@@ -114,6 +104,26 @@ def setup_db():
     _patch.stop()
     # Teardown: DROP SCHEMA is handled at the start of each test's setup_db
     # drop_all is skipped to avoid enum type issues with consecutive test runs
+
+
+@pytest.fixture
+def seed_mock_doctor():
+    """Seed a Doctor record for tests that create visits (FK constraint).
+    Not autouse — only used by visit/clinical test fixtures."""
+    session = TestingSessionLocal()
+    try:
+        if not session.get(Doctor, MOCK_USER_ID):
+            session.add(Doctor(
+                doctor_id=MOCK_USER_ID,
+                clinic_id=TEST_CLINIC_A_ID,
+                user_id=MOCK_USER_ID,
+                name="Mock Doctor",
+                specialization="General",
+                department="General",
+            ))
+            session.commit()
+    finally:
+        session.close()
 
 
 @pytest.fixture

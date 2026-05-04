@@ -34,7 +34,7 @@ from tests.conftest import MOCK_USER_ID, TestingSessionLocal, _create_patient, T
 
 
 @pytest.fixture
-def doctor_client(db_session):
+def doctor_client(db_session, seed_mock_doctor):
     """Standalone client whose current-user has role='Doctor'."""
 
     def _override_db():
