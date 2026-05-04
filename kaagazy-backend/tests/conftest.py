@@ -88,6 +88,16 @@ def setup_db():
                 is_active=True,
             ),
         ])
+        session.flush()
+        # Doctor depends on User existing (FK constraint)
+        session.add(Doctor(
+            doctor_id=MOCK_USER_ID,
+            clinic_id=TEST_CLINIC_A_ID,
+            user_id=MOCK_USER_ID,
+            name="Mock Doctor",
+            specialization="General",
+            department="General",
+        ))
         session.commit()
     finally:
         session.close()

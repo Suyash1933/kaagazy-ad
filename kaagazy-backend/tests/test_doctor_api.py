@@ -248,11 +248,11 @@ class TestListDoctors:
         ids = [d["doctor_id"] for d in resp.json()["data"]]
         assert doc["doctor_id"] in ids
 
-    @pytest.mark.xfail(reason="Mock Doctor seeded by conftest — expected behavior changed")
-    def test_list_empty_when_no_doctors(self, admin_client):
+    def test_list_has_mock_doctor(self, admin_client):
+        """With conftest seeding a mock Doctor, list should have at least one entry."""
         resp = admin_client.get("/api/v1/doctors")
         assert resp.status_code == 200
-        assert resp.json()["data"] == []
+        assert len(resp.json()["data"]) >= 1
 
 
 # ── GET /api/v1/doctors/departments ──────────────────────────────────────────
