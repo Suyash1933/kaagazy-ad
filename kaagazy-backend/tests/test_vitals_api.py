@@ -25,7 +25,7 @@ from tests.conftest import MOCK_USER_ID, _create_patient, TEST_CLINIC_A_ID
 
 
 @pytest.fixture
-def doctor_client(db_session):
+def doctor_client(db_session, seed_mock_doctor):
     def _override_db():
         yield db_session
 

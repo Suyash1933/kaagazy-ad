@@ -18,11 +18,23 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.constants import MOCK_EMAIL, MOCK_USER_ID, TEST_CLINIC_A_ID, TEST_CLINIC_B_ID
 from app.core.db import Base, get_db
-from app.api.dependencies import get_current_user, CurrentUser
+from app.api.dependencies import get_current_user, get_routed_db, ensure_test_db_user, CurrentUser
 from app.main import app
 from app.modules.clinic.models import Clinic
 from app.modules.user.models import User
 from app.modules.user.schemas import UserRole
+
+# Ensure ALL models are registered with Base.metadata before create_all.
+# Without these imports, tables won't be created and tests fail with
+# "relation does not exist" errors.
+from app.modules.patient import models as _patient_models  # noqa: F401
+from app.modules.visit import models as _visit_models  # noqa: F401
+from app.modules.prescription import models as _prescription_models  # noqa: F401
+from app.modules.soap_note import models as _sm  # noqa: F401
+from app.modules.doctor.models import Doctor  # noqa: F401
+from app.modules.appointment import models as _appointment_models  # noqa: F401
+from app.core import audit as _audit  # noqa: F401
+from app.core import compliance_audit as _compliance  # noqa: F401
 
 engine = create_engine(_TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -55,6 +67,7 @@ def setup_db():
 
     session = TestingSessionLocal()
     try:
+        # Clinics and User first (Doctor has FK to both)
         session.add_all([
             Clinic(
                 clinic_id=TEST_CLINIC_A_ID,
@@ -94,6 +107,26 @@ def setup_db():
 
 
 @pytest.fixture
+def seed_mock_doctor():
+    """Seed a Doctor record for tests that create visits (FK constraint).
+    Not autouse — only used by visit/clinical test fixtures."""
+    session = TestingSessionLocal()
+    try:
+        if not session.get(Doctor, MOCK_USER_ID):
+            session.add(Doctor(
+                doctor_id=MOCK_USER_ID,
+                clinic_id=TEST_CLINIC_A_ID,
+                user_id=MOCK_USER_ID,
+                name="Mock Doctor",
+                specialization="General",
+                department="General",
+            ))
+            session.commit()
+    finally:
+        session.close()
+
+
+@pytest.fixture
 def db_session():
     """Provide a database session that rolls back after each test."""
     session = TestingSessionLocal()
@@ -115,6 +148,8 @@ def client(db_session):
         return CurrentUser(user_id=MOCK_USER_ID, email=MOCK_EMAIL, clinic_id=TEST_CLINIC_A_ID)
 
     app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_routed_db] = _override_get_db
+    app.dependency_overrides[ensure_test_db_user] = _override_get_db
     app.dependency_overrides[get_current_user] = _override_get_current_user
 
     with TestClient(app) as c:

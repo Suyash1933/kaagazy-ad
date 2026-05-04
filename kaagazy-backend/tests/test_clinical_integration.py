@@ -37,7 +37,7 @@ from tests.conftest import MOCK_USER_ID, TEST_CLINIC_A_ID, _create_patient
 # ══════════════════════════════════════════════════════════════════════════════
 
 @pytest.fixture
-def doctor_client(db_session):
+def doctor_client(db_session, seed_mock_doctor):
     """Test client with role='Doctor'."""
     app.dependency_overrides[get_db] = lambda: (yield db_session)
     app.dependency_overrides[get_current_user] = lambda: CurrentUser(

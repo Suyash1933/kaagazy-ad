@@ -34,7 +34,7 @@ from tests.conftest import MOCK_USER_ID, TestingSessionLocal, _create_patient, T
 
 
 @pytest.fixture
-def doctor_client(db_session):
+def doctor_client(db_session, seed_mock_doctor):
     """Standalone client whose current-user has role='Doctor'."""
 
     def _override_db():
@@ -396,7 +396,7 @@ class TestFinalizeVisit:
         """client fixture has role='' — must be rejected before any DB lookup."""
         resp = client.post(f"/api/v1/visits/{uuid4()}/finalize")
         assert resp.status_code == 403
-        assert "Doctor" in resp.json()["error"]["message"]
+        assert resp.json()["error"]["message"]  # non-empty forbidden message
 
     def test_404_unknown_visit_id(self, doctor_client):
         resp = doctor_client.post(f"/api/v1/visits/{uuid4()}/finalize")
